@@ -144,31 +144,89 @@ for (const id of ['dad', 'emmy']) {
   scene.add(plates[id].group);
 }
 
-// A glowing, pulsing ring under each rider who is going to ride
-const glowTex = (() => {
+// A layered "you're riding" circle under each chosen rider: a soft glow, a thick cartoon ring
+// with a dark outline, a dashed outer ring turning the other way, and sparkles rising up.
+function ringTexture(color, kind) {
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
+  c.width = c.height = 256;
   const g = c.getContext('2d');
-  const grad = g.createRadialGradient(64, 64, 20, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,255,255,0)');
-  grad.addColorStop(0.62, 'rgba(255,255,255,0.15)');
-  grad.addColorStop(0.8, 'rgba(255,255,255,1)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
+  const C = 128;
+  if (kind === 'glow') {
+    const grad = g.createRadialGradient(C, C, 10, C, C, 128);
+    grad.addColorStop(0, `${color}00`);
+    grad.addColorStop(0.55, `${color}55`);
+    grad.addColorStop(0.8, `${color}aa`);
+    grad.addColorStop(1, `${color}00`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 256);
+  } else if (kind === 'band') {
+    const ring = (r, w, style) => { g.beginPath(); g.arc(C, C, r, 0, Math.PI * 2); g.lineWidth = w; g.strokeStyle = style; g.stroke(); };
+    ring(96, 30, '#1b1238');              // dark outline
+    ring(96, 22, color);                  // the colored band
+    ring(102, 5, 'rgba(255,255,255,0.75)'); // light edge on the outside
+    ring(90, 3, 'rgba(0,0,0,0.18)');      // shade on the inside
+    // little white ticks around the band, like a dial
+    g.strokeStyle = '#fff';
+    g.lineWidth = 5;
+    g.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(C + Math.cos(a) * 90, C + Math.sin(a) * 90);
+      g.lineTo(C + Math.cos(a) * 101, C + Math.sin(a) * 101);
+      g.stroke();
+    }
+  } else { // dashes on the outside, plus four arrow tips pointing inward
+    g.lineCap = 'round';
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      g.beginPath();
+      g.arc(C, C, 120, a, a + 0.14);
+      g.lineWidth = 10; g.strokeStyle = '#1b1238'; g.stroke();
+      g.lineWidth = 5; g.strokeStyle = i % 2 ? '#ffffff' : color; g.stroke();
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      g.save();
+      g.translate(C + Math.cos(a) * 108, C + Math.sin(a) * 108);
+      g.rotate(a + Math.PI / 2);
+      g.beginPath(); g.moveTo(-11, -6); g.lineTo(11, -6); g.lineTo(0, 9); g.closePath();
+      g.fillStyle = '#ffd23f'; g.fill();
+      g.lineWidth = 4; g.strokeStyle = '#1b1238'; g.stroke();
+      g.restore();
+    }
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
-})();
+}
 const rings = {};
 for (const id of ['dad', 'emmy']) {
-  const mat = new THREE.MeshBasicMaterial({ map: glowTex, color: RIDER_COLORS[id], transparent: true, depthWrite: false });
-  mat.userData.outlineParameters = { visible: false };
-  const ring = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), mat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(characters[id].position.x, 0.125, characters[id].position.z);
-  scene.add(ring);
-  rings[id] = ring;
+  const group = new THREE.Group();
+  const layer = (kind, size, y) => {
+    const mat = new THREE.MeshBasicMaterial({ map: ringTexture(RIDER_COLORS[id], kind), transparent: true, depthWrite: false });
+    mat.userData.outlineParameters = { visible: false };
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = y;
+    group.add(m);
+    return m;
+  };
+  const glow = layer('glow', 1.5, 0.002);
+  const band = layer('band', 1.12, 0.006);
+  const dash = layer('dash', 1.45, 0.004);
+  // sparkles that float up from the ring
+  const sparkMat = toon(0xffffff, { emissive: new THREE.Color(RIDER_COLORS[id]).multiplyScalar(0.6).getHex(), outline: false });
+  const sparks = Array.from({ length: 7 }, (_, i) => {
+    const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.035), sparkMat);
+    sp.userData = { a: (i / 7) * Math.PI * 2, off: i / 7 };
+    group.add(sp);
+    return sp;
+  });
+  group.position.set(characters[id].position.x, 0.123, characters[id].position.z);
+  scene.add(group);
+  rings[id] = { group, glow, band, dash, sparks, on: 0 };
 }
 
 // ---------- saved choices ----------
@@ -178,7 +236,9 @@ const defaultNames = { dad: 'Papa', emmy: 'Emmy' };
 const names = load(NAMES_KEY, defaultNames);
 const nameOf = id => names[id] || defaultNames[id];
 const best = load(BEST_KEY, {});
-const sledChoice = load(SLEDS_KEY, { dad: 'classic', emmy: 'classic', together: 'classic' });
+// Everyone starts on the Wooden Sled each time the game opens (a choice lasts until the page closes)
+const sledChoice = { dad: 'classic', emmy: 'classic', together: 'classic' };
+localStorage.removeItem(SLEDS_KEY);
 const prefs = load(PREFS_KEY, { world: 'snow', mode: 'solo', rider: 'dad' });
 let wallet = Number(localStorage.getItem(WALLET_KEY) || 0);
 const giftBest = load(GIFT_BEST_KEY, {}); // most gifts in one ride, per world and rider
@@ -301,7 +361,7 @@ const MODES = {
     get title() { return t('soloTitle'); },
     get desc() { return t('soloDesc'); },
     get keys() {
-      const k = `${K('WASD')}<span class="sep">${t('or')}</span>${K('Arrows')}<span class="sep">·</span>${K('Space')} ${t('jumpW')}`;
+      const k = `${K('WASD')}<span class="sep">${t('or')}</span>${K(t('arrows'))}<span class="sep">·</span>${K('Space')} ${t('jumpW')}`;
       return { dad: k, emmy: k };
     },
   },
@@ -417,12 +477,6 @@ const WORLD_ART = {
     <rect x="38" y="36" width="3" height="40" fill="#fff6e8"/><circle cx="39.5" cy="32" r="13" fill="#ff4f7b"/><path d="M39.5 32 m-8 0 a8 8 0 1 0 16 0 a5 5 0 1 0 -10 0" fill="none" stroke="#fff" stroke-width="3"/>
     <rect x="148" y="44" width="3" height="34" fill="#fff6e8"/><circle cx="149.5" cy="40" r="11" fill="#45b3ff"/><path d="M149.5 40 m-6 0 a6 6 0 1 0 12 0 a4 4 0 1 0 -8 0" fill="none" stroke="#fff" stroke-width="2.6"/>
     <path d="M92 80 a12 12 0 0 1 24 0Z" fill="#22c38e"/><path d="M114 82 a9 9 0 0 1 18 0Z" fill="#ffb020"/></svg>`,
-  city: `<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMax slice">
-    <circle cx="150" cy="40" r="18" fill="#ffc070"/>
-    <g fill="#4a4a72"><rect x="10" y="28" width="22" height="50"/><rect x="36" y="16" width="18" height="62"/><rect x="58" y="34" width="26" height="44"/><rect x="120" y="22" width="20" height="56"/><rect x="146" y="38" width="28" height="40"/><rect x="178" y="26" width="18" height="52"/></g>
-    <g fill="#ffd27a"><rect x="14" y="34" width="4" height="5"/><rect x="24" y="44" width="4" height="5"/><rect x="40" y="24" width="4" height="5"/><rect x="62" y="42" width="4" height="5"/><rect x="126" y="30" width="4" height="5"/><rect x="152" y="46" width="4" height="5"/><rect x="182" y="34" width="4" height="5"/></g>
-    <path d="M0 70 L100 58 L200 70 V90 H0Z" fill="#c0553a"/><path d="M0 80 L100 70 L200 80 V90 H0Z" fill="#8a96a6"/>
-    <rect x="88" y="44" width="10" height="18" fill="#d0704a"/></svg>`,
   moon: `<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMax slice">
     <g fill="#fff"><circle cx="20" cy="12" r="1.2"/><circle cx="60" cy="24" r="1"/><circle cx="96" cy="8" r="1.4"/><circle cx="130" cy="30" r="1"/><circle cx="178" cy="16" r="1.2"/><circle cx="40" cy="40" r="1"/></g>
     <circle cx="150" cy="26" r="15" fill="#2f7bff"/><path d="M140 20 q6 -4 10 2 q4 6 -2 10 q-6 0 -8 -12Z" fill="#3fbf5f"/>
@@ -485,7 +539,6 @@ function buildSledTiles() {
   document.querySelectorAll('.sled-tile').forEach(tile => tile.addEventListener('click', () => {
     sound.play('select');
     sledChoice[sledTarget()] = tile.dataset.sled;
-    save(SLEDS_KEY, sledChoice);
     refreshSledPicker();
     refreshCards();
     showSledPreviews();
@@ -798,6 +851,7 @@ function showLanguage() {
   buildSledTiles();
   setWorld(worldId);
   setMode(mode);
+  fitStartLabel();
 }
 $('toggle-lang').addEventListener('click', () => { sound.play('click'); setLang(lang === 'nl' ? 'en' : 'nl'); showLanguage(); });
 applyStatic();
@@ -870,7 +924,14 @@ function resize() {
   camera.updateProjectionMatrix();
   if (ride) { ride.camera.aspect = w / h; ride.camera.updateProjectionMatrix(); }
 }
-window.addEventListener('resize', () => { resize(); moveIndicator(); });
+// Shrink the start button's big text until it fits (Dutch is longer than English)
+function fitStartLabel() {
+  const el = document.querySelector('.start-label');
+  el.style.fontSize = '';
+  let fs = parseFloat(getComputedStyle(el).fontSize);
+  while (el.scrollWidth > el.clientWidth + 1 && fs > 12) { fs -= 1; el.style.fontSize = `${fs}px`; }
+}
+window.addEventListener('resize', () => { resize(); moveIndicator(); fitStartLabel(); });
 
 function updateHud(dt) {
   const d = ride.distance, kmh = ride.speedKmh;
@@ -926,12 +987,23 @@ function loop() {
   animateCharacter(dad, 'dad', t, dt);
   animateCharacter(emmy, 'emmy', t, dt);
   for (const id of ['dad', 'emmy']) {
-    const on = mode !== 'solo' || id === selectedRider;
-    const ring = rings[id];
-    ring.visible = on;
-    ring.scale.setScalar(1 + Math.sin(t * 3 + (id === 'emmy' ? 1 : 0)) * 0.06);
-    ring.material.opacity = 0.8 + Math.sin(t * 3) * 0.2;
-    ring.rotation.z = t * 0.5;
+    const want = mode !== 'solo' || id === selectedRider;
+    const R = rings[id];
+    R.on += ((want ? 1 : 0) - R.on) * Math.min(1, dt * 10); // grows in and shrinks away smoothly
+    R.group.visible = R.on > 0.02;
+    const ph = id === 'emmy' ? 1 : 0;
+    const pop = R.on * (1 + Math.sin(t * 3 + ph) * 0.035);
+    R.group.scale.setScalar(pop);
+    R.band.rotation.z = t * 0.35;
+    R.dash.rotation.z = -t * 0.6;
+    R.glow.material.opacity = 0.65 + Math.sin(t * 3 + ph) * 0.3;
+    for (const sp of R.sparks) {
+      const u = (t * 0.45 + sp.userData.off) % 1; // 0 → 1: rises, then starts again at the ring
+      const a = sp.userData.a + t * 0.8;
+      sp.position.set(Math.cos(a) * 0.56, u * 1.1, Math.sin(a) * 0.56);
+      sp.scale.setScalar(Math.sin(u * Math.PI) * 1.2);
+      sp.rotation.y = t * 3;
+    }
   }
   // sled previews pop in and sway gently
   for (const pv of Object.values(previews)) {
@@ -955,7 +1027,7 @@ showName('emmy');
 $('wallet').textContent = wallet;
 resize();
 loop();
-document.fonts?.ready.then(moveIndicator);
+document.fonts?.ready.then(() => { moveIndicator(); fitStartLabel(); });
 
 // Stop the slow camera spin while the player is dragging
 controls.addEventListener('start', () => { controls.autoRotate = false; });

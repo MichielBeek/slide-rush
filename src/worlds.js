@@ -29,11 +29,6 @@ import {
   buildCandyHorizon, syrupMaterial, candyGroundTexture, candyPisteTexture,
 } from './props-candy.js';
 import {
-  CITY, buildAntenna, buildDish, buildPlantPot, buildSkylight, buildChimney, buildVent, buildRoofDomes,
-  buildCopperPipe, buildACUnits, buildRailing, buildWaterTank, buildPigeon, buildCat, buildRoofShed,
-  buildSkyline, puddleMaterial, roofGroundTexture, roofPisteTexture,
-} from './props-city.js';
-import {
   MOON, buildMoonRock, buildCrater, buildMoonFlag, buildCrystalSpire, buildRocket, buildSolarPanel,
   buildSupplyCrates, buildLaserFence, buildLander, buildAlien, buildMoonBase, buildMoonHorizon,
   moonIceMaterial, moonGroundTexture, moonPisteTexture,
@@ -398,80 +393,6 @@ const CANDYLAND = {
 };
 
 // ---------------------------------------------------------------------
-//  City Rooftops
-// ---------------------------------------------------------------------
-const antennas = variants(() => buildAntenna(), 3);
-const dishes = variants(() => buildDish(), 2);
-const plants = variants(() => buildPlantPot(), 4);
-const skylights = variants(() => buildSkylight(), 1);
-const acDecor = variants(() => buildACUnits(1), 1);
-const chimneys = variants(() => buildChimney(), 3);
-const ventsCity = variants(v => buildVent(v), 3);
-const domes = [variants(() => buildRoofDomes(false), 1), variants(() => buildRoofDomes(true), 1)];
-const copper = [variants(() => buildCopperPipe(false), 1), variants(() => buildCopperPipe(true), 1)];
-const acUnits = [variants(() => buildACUnits(1), 2), variants(() => buildACUnits(2), 2)];
-const railing = variants(() => buildRailing(), 1);
-const tank = variants(() => buildWaterTank(), 1);
-const pigeon = variants(() => buildPigeon(), 1);
-const cat = variants(() => buildCat(), 4);
-const plankRamp = variants(() => buildPlankKicker(), 1);
-const roofRamp = variants(() => buildRamp({ color: 0x9aa3ad, outline: 0x2e343c, stripe: 0xff8a3d, flag: 0x45b3ff }), 1);
-
-const CITY_ROOFS = {
-  id: 'city',
-  isNew: true,
-  name: 'City Rooftops',
-  tagline: 'Sunset slide over the roofs: chimneys, pigeons and puddles.',
-  surface: 'junk',
-  emoji: '🏙️',
-  colors: ['#2b3a78', '#ff7a59', '#ffd28a'],
-  fog: 0xf0a07a,
-  hemi: [0xffe0c8, 0x6a4a5a],
-  sun: 0xffb070,
-  podium: 0x8a96a6,
-  ground: { low: CITY.low, high: CITY.high, texture: roofGroundTexture },
-  piste: { color: CITY.piste, texture: roofPisteTexture },
-  terrain: { hill: 1.1, bump: 0.3, hump: 1.0, bank: 0.9 },
-  particles: { color: 0xffe0c0, size: 0.07, fall: 0.35, drift: 1.4, opacity: 0.7 },
-  spray: 0xd8dce4,
-  clouds: 10,
-  cloudColor: 0xffc0a0,
-  horizon: buildSkyline,
-  tree: weighted([[0.2, antennas], [0.15, dishes], [0.25, plants], [0.15, skylights], [0.25, acDecor]]),
-  marker: variants(() => buildMarker(0xffc531, 0x2e343c), 1),
-  sideFence: variants(() => buildSideFence({ color: 0x6f7c8c, snow: false }), 1),
-  mound: variants(() => buildMound(CITY.mound), 1),
-  house: variants(() => buildRoofShed(), 1),
-  watcher: cat,
-  obstacles: {
-    tree: () => { const m = chimneys(); m.rotation.y = (Math.random() - 0.5) * 0.4; return { mesh: m, r: 0.6, h: 99 }; },
-    statue: () => { const m = ventsCity(); return { mesh: m, r: 0.5, h: 99 }; },
-    rock: () => (Math.random() < 0.35 ? { mesh: domes[1](), r: 0.9, h: 0.55 } : { mesh: domes[0](), r: 0.62, h: 0.55 }),
-    log: double => ({ mesh: copper[double ? 1 : 0](), hw: 1.3, hd: double ? 0.48 : 0.25, h: double ? 0.85 : 0.48 }),
-    crates: two => ({ mesh: acUnits[two ? 1 : 0](), hw: 0.38, hd: 0.34, h: two ? 1.25 : 0.62 }),
-    fence: () => ({ mesh: railing(), hw: 1.3, hd: 0.12, h: 0.6 }),
-    big: () => ({ mesh: tank(), r: 1.3, h: 99 }),
-    mover: () => ({ mesh: pigeon(), r: 0.45, h: 99 }),
-    kicker: () => ({ mesh: plankRamp(), hw: 1.0, hd: 1.0 }),
-    ramp: () => ({ mesh: roofRamp(), hw: 1.2, hd: 1.5 }),
-    patch: (x, z, heightAt) => ({ mesh: buildIce(x, z, heightAt, puddleMaterial()), hw: 2.2, hd: 3.4, slip: 0.2 }),
-  },
-  patchName: 'puddle',
-  patchText: '💧 Slippery puddle!',
-  animateMover(o, t, dt) {
-    const goingRight = Math.cos(t * o.freq + o.phase) > 0;
-    const face = goingRight ? Math.PI / 2 : -Math.PI / 2;
-    o.mesh.rotation.y += (face - o.mesh.rotation.y) * Math.min(1, dt * 6);
-    const body = o.mesh.getObjectByName('body');
-    body.rotation.x = Math.sin(t * 14 + o.phase) * 0.12; // head-bobbing walk
-    body.position.y = Math.abs(Math.sin(t * 14 + o.phase)) * 0.04;
-    const flap = Math.sin(t * 22) > 0.6 ? 0.9 : 0.1;
-    o.mesh.getObjectByName('wingL').rotation.z = flap;
-    o.mesh.getObjectByName('wingR').rotation.z = -flap;
-  },
-};
-
-// ---------------------------------------------------------------------
 //  Moon
 // ---------------------------------------------------------------------
 const moonRocks = variants(() => buildMoonRock(), 6);
@@ -538,8 +459,8 @@ const MOONWORLD = {
   },
 };
 
-export const WORLDS = { snow: SNOW, dunes: DUNES, junk: JUNKYARD, volcano: VOLCANO, candy: CANDYLAND, city: CITY_ROOFS, moon: MOONWORLD };
-export const WORLD_LIST = [SNOW, DUNES, JUNKYARD, VOLCANO, CANDYLAND, CITY_ROOFS, MOONWORLD];
+export const WORLDS = { snow: SNOW, dunes: DUNES, junk: JUNKYARD, volcano: VOLCANO, candy: CANDYLAND, moon: MOONWORLD };
+export const WORLD_LIST = [SNOW, DUNES, JUNKYARD, VOLCANO, CANDYLAND, MOONWORLD];
 export const worldById = id => WORLDS[id] || SNOW;
 
 /** Sky gradient texture for a world */

@@ -223,7 +223,7 @@ kbd {
   background: #fff; border: 0.15rem dashed var(--ink);
   transform: rotate(-1deg);
 }
-.worlds { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem 0.65rem; }
+.worlds { --art-h: clamp(3rem, calc((100vh - 31rem) / 3), 5.2rem); display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem 0.65rem; }
 .world-tile {
   position: relative; display: flex; flex-direction: column; text-align: left;
   border-radius: 1.2rem; overflow: hidden; background: #fff;
@@ -237,7 +237,7 @@ kbd {
 .world-tile:active { transform: translateY(0.25rem); box-shadow: 0 0 0 var(--ink); }
 .world-tile.selected { box-shadow: 0 0.3rem 0 var(--ink), 0 0 0 0.3rem var(--yellow), 0 0 0 0.5rem var(--ink); transform: scale(1.02); z-index: 1; }
 .world-tile .art {
-  display: block; height: 5.2rem; position: relative; overflow: hidden;
+  display: block; height: var(--art-h); position: relative; overflow: hidden;
   background: linear-gradient(180deg, var(--w1), var(--w2) 60%, var(--w3));
   border-bottom: var(--line) solid var(--ink);
 }
@@ -264,7 +264,7 @@ kbd {
   border: 0.15rem solid var(--ink); box-shadow: 0 0.18rem 0 var(--ink);
   transform: scale(0) rotate(-90deg); transition: transform 0.35s cubic-bezier(0.3, 1.8, 0.5, 1);
 }
-.world-tile .check { position: absolute; top: 3.6rem; right: 0.4rem; background: var(--green); z-index: 2; }
+.world-tile .check { position: absolute; top: calc(var(--art-h) - 1.5rem); right: 0.4rem; background: var(--green); z-index: 2; }
 .world-tile.selected .check { transform: scale(1) rotate(0); }
 
 /* Sled picker */
@@ -340,7 +340,7 @@ kbd {
 .mode-info h2 { font: 400 2.2rem/1 var(--title); letter-spacing: 0.02em; margin-top: 0.15rem; text-shadow: var(--outline-text); }
 .mode-info p { margin-top: 0.5rem; font-size: 0.98rem; font-weight: 600; line-height: 1.3; }
 
-.cards { display: grid; gap: 0.75rem; perspective: 900px; }
+.cards { display: grid; gap: 0.75rem; perspective: 900px; min-height: 0; }
 .card {
   --accent: var(--dad); --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 0%;
   position: relative; padding: 0.8rem 1rem 0.8rem;
@@ -408,6 +408,13 @@ kbd {
 .card-best b { font: 400 1.15rem var(--title); color: var(--ink); }
 .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 0.55rem; font-size: 0.82rem; font-weight: 600; color: var(--ink-soft); }
 .keys:empty { display: none; }
+/* Two cards on screen (Duo / Together): put the three stat bars side by side to save room */
+body:not([data-mode="solo"]) .card { padding-block: 0.65rem; }
+body:not([data-mode="solo"]) .stats { grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin: 0.5rem 0 0.45rem; }
+body:not([data-mode="solo"]) .stats li { flex-direction: column; align-items: stretch; gap: 0.2rem; }
+body:not([data-mode="solo"]) .stats span { width: auto; }
+body:not([data-mode="solo"]) .stats b { gap: 0.15rem; }
+@media (max-height: 980px) { body:not([data-mode="solo"]) .mode-info p { display: none; } }
 .keys .sep { margin: 0 0.15rem; opacity: 0.6; }
 
 /* The big START button */
@@ -424,9 +431,11 @@ kbd {
   transform: translateX(-120%); animation: shine 3s ease-in-out infinite;
 }
 @keyframes shine { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
-.start-text { display: flex; flex-direction: column; }
-.start-label { font: 400 2.5rem/1 var(--title); letter-spacing: 0.02em; text-shadow: var(--outline-text); padding-top: 0.2rem; }
-.start-sub { margin-top: 0.4rem; font: 400 0.75rem var(--label); color: var(--ink); background: var(--yellow); border: 0.14rem solid var(--ink); border-radius: 999px; padding: 0.15rem 0.6rem; align-self: flex-start; }
+/* never squeeze the button: the cards above give way instead */
+#start, .start-hint, .mode-info { flex: none; }
+.start-text { display: flex; flex-direction: column; justify-content: center; gap: 0.45rem; min-width: 0; flex: 1; }
+.start-label { font: 400 2.35rem/1.05 var(--title); letter-spacing: 0.02em; text-shadow: var(--outline-text); padding-top: 0.25rem; white-space: nowrap; }
+.start-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font: 400 0.75rem var(--label); color: var(--ink); background: var(--yellow); border: 0.14rem solid var(--ink); border-radius: 999px; padding: 0.15rem 0.6rem; align-self: flex-start; }
 .start-arrow {
   display: grid; place-items: center; width: 3.6rem; height: 3.6rem; border-radius: 50%; flex: none;
   background: #fff; color: var(--green); font: 400 2rem var(--title); border: var(--line) solid var(--ink); box-shadow: 0 0.25rem 0 var(--ink);
@@ -806,8 +815,6 @@ body[data-world="moon"] #patch-warning { background: linear-gradient(180deg, #a9
 }
 @media (max-height: 760px) {
   .mode-info p, .keys { display: none; }
-  .world-tile .art { height: 4rem; }
-  .world-tile .check { top: 2.4rem; }
   .stats { margin: 0.5rem 0 0.4rem; gap: 0.25rem; }
 }
 @media (max-width: 860px) {

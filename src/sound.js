@@ -196,7 +196,6 @@ const STYLES = {
   junk:  { bpm: 140, root: 55, scale: [0, 3, 5, 6, 7, 10], chords: [0, 0, 3, 4], lead: 'sawtooth', swing: 0.1, drums: 3 },
   volcano: { bpm: 146, root: 52, scale: [0, 2, 3, 5, 7, 8, 10], chords: [0, 5, 3, 4], lead: 'sawtooth', swing: 0, drums: 3 },
   candy: { bpm: 128, root: 65, scale: [0, 2, 4, 5, 7, 9, 11], chords: [0, 3, 4, 0], lead: 'triangle', swing: 0.15, drums: 1 },
-  city:  { bpm: 120, root: 58, scale: [0, 2, 3, 5, 7, 9, 10], chords: [0, 3, 1, 4], lead: 'square', swing: 0.18, drums: 2 },
   moon:  { bpm: 96, root: 57, scale: [0, 2, 4, 6, 7, 9, 11], chords: [0, 1, 0, 6], lead: 'sine', swing: 0, drums: 1 },
 };
 const CHORD_STEPS = [0, 2, 4, 5, 7, 9, 11];
