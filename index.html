@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Slide Rush</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="src/style.css" />
+  <!-- The importmap tells the browser where to download Three.js (the 3D library) from. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- Floating name tags above the characters' heads -->
+  <div id="tags"></div>
+
+  <header class="title">
+    <h1>Slide Rush</h1>
+    <p>Choose your rider</p>
+  </header>
+
+  <section class="cards">
+    <article class="card" data-character="dad">
+      <div class="card-top">
+        <span class="badge">Player 1</span>
+        <input class="name" maxlength="14" aria-label="Dad's name" spellcheck="false" />
+        <span class="edit-hint">✎ click to rename</span>
+      </div>
+      <ul class="stats">
+        <li><span>Speed</span><b style="--v:5"></b></li>
+        <li><span>Steering</span><b style="--v:2"></b></li>
+        <li><span>Jump</span><b style="--v:3"></b></li>
+      </ul>
+      <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Space</kbd></p>
+    </article>
+
+    <article class="card" data-character="emmy">
+      <div class="card-top">
+        <span class="badge">Player 2</span>
+        <input class="name" maxlength="14" aria-label="Daughter's name" spellcheck="false" />
+        <span class="edit-hint">✎ click to rename</span>
+      </div>
+      <ul class="stats">
+        <li><span>Speed</span><b style="--v:3"></b></li>
+        <li><span>Steering</span><b style="--v:5"></b></li>
+        <li><span>Jump</span><b style="--v:5"></b></li>
+      </ul>
+      <p class="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> + <kbd>Num 0</kbd></p>
+    </article>
+  </section>
+
+  <footer class="hint">Drag to look around · scroll to zoom · click a card to say hi</footer>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

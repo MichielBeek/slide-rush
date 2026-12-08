@@ -1,0 +1,96 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  font-family: "Fredoka", "Trebuchet MS", sans-serif;
+  color: #1d2b4a;
+  background: #bfe3ff;
+}
+
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* ---------- Title ---------- */
+.title {
+  position: fixed; top: 16px; left: 24px;
+  text-align: left; pointer-events: none;
+}
+.title h1 {
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  font-weight: 700; letter-spacing: 0.02em;
+  color: #fff;
+  text-shadow: 0 3px 0 #2d6cdf, 0 6px 0 #1d4fae, 0 10px 18px rgba(0, 0, 0, 0.25);
+}
+.title p {
+  margin-top: 4px; font-size: 1.15rem; font-weight: 600;
+  color: #1d4fae; text-shadow: 0 1px 0 #fff;
+}
+
+/* ---------- Name tags above heads ---------- */
+#tags { position: fixed; inset: 0; pointer-events: none; }
+.tag {
+  position: absolute; transform: translate(-50%, -100%);
+  padding: 3px 12px; border-radius: 999px;
+  font-weight: 700; font-size: 1rem; white-space: nowrap;
+  color: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+}
+.tag.dad { background: #2b2f38; }
+.tag.emmy { background: #f06aa8; }
+
+/* ---------- Character cards ---------- */
+.cards {
+  position: fixed; bottom: 46px; left: 0; right: 0;
+  display: flex; justify-content: center; gap: 22px; padding: 0 16px;
+}
+.card {
+  width: 250px; padding: 14px 16px 12px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(6px);
+  border-radius: 18px; border: 3px solid transparent;
+  box-shadow: 0 8px 22px rgba(20, 50, 110, 0.18);
+  cursor: pointer; transition: transform 0.15s, border-color 0.15s;
+}
+.card:hover { transform: translateY(-4px); }
+.card.selected[data-character="dad"] { border-color: #2b2f38; }
+.card.selected[data-character="emmy"] { border-color: #f06aa8; }
+
+.card-top { display: flex; flex-direction: column; align-items: flex-start; }
+.badge {
+  font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+  padding: 1px 8px; border-radius: 6px; color: #fff;
+}
+.card[data-character="dad"] .badge { background: #2b2f38; }
+.card[data-character="emmy"] .badge { background: #f06aa8; }
+
+.name {
+  width: 100%; margin-top: 6px;
+  font: 700 1.5rem "Fredoka", sans-serif; color: #1d2b4a;
+  border: none; border-bottom: 2px dashed transparent; background: transparent;
+  outline: none; padding: 0 2px;
+}
+.name:hover, .name:focus { border-bottom-color: #9bb4e0; }
+.edit-hint { font-size: 0.72rem; color: #7a8bab; }
+
+.stats { list-style: none; margin: 10px 0 8px; }
+.stats li { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; margin: 3px 0; }
+.stats span { width: 64px; }
+.stats b {
+  flex: 1; height: 9px; border-radius: 9px; background: #e3eaf6; position: relative; overflow: hidden;
+}
+.stats b::after {
+  content: ""; position: absolute; inset: 0; width: calc(var(--v) * 20%);
+  border-radius: 9px; background: linear-gradient(90deg, #58a6ff, #2d6cdf);
+}
+.card[data-character="emmy"] .stats b::after { background: linear-gradient(90deg, #ff9fcb, #f06aa8); }
+
+.keys { font-size: 0.8rem; color: #50607f; }
+kbd {
+  display: inline-block; min-width: 22px; padding: 1px 5px; margin: 0 1px;
+  font: 600 0.75rem "Fredoka", sans-serif; text-align: center;
+  background: #fff; border: 1px solid #c9d4ea; border-bottom-width: 3px; border-radius: 5px;
+}
+
+.hint {
+  position: fixed; bottom: 14px; left: 0; right: 0; text-align: center;
+  font-size: 0.85rem; color: #2a4170; opacity: 0.8; pointer-events: none;
+}
