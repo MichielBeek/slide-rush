@@ -141,35 +141,36 @@ export function createDad() {
   let firstLegPart = body.children.length;
   // ----- Black shoes (rounded, with sole and laces) -----
   for (const s of [-1, 1]) {
-    body.add(part(roundBox(0.17, 0.11, 0.3, 0.05), shoe, { pos: [s * 0.13, 0.08, 0.045] }));
-    body.add(part(roundBox(0.18, 0.04, 0.31, 0.018), sole, { pos: [s * 0.13, 0.022, 0.045] }));
-    for (let i = 0; i < 3; i++) body.add(part(new THREE.BoxGeometry(0.07, 0.008, 0.012), lace, { pos: [s * 0.13, 0.137 - i * 0.004, 0.06 + i * 0.035], rot: [-0.25, 0, 0] }));
+    body.add(part(roundBox(0.16, 0.11, 0.3, 0.05), shoe, { pos: [s * 0.12, 0.08, 0.045] }));
+    body.add(part(roundBox(0.17, 0.04, 0.31, 0.018), sole, { pos: [s * 0.12, 0.022, 0.045] }));
+    for (let i = 0; i < 3; i++) body.add(part(new THREE.BoxGeometry(0.07, 0.008, 0.012), lace, { pos: [s * 0.12, 0.137 - i * 0.004, 0.06 + i * 0.035], rot: [-0.25, 0, 0] }));
   }
 
   // ----- Grey sweatpants: tapered legs, bunched fabric, elastic cuffs -----
   for (const s of [-1, 1]) {
-    body.add(part(taper(0.128, 0.1, 0.62), sweat, { pos: [s * 0.13, 0.56, 0] }));
-    body.add(part(new THREE.TorusGeometry(0.096, 0.032, 12, 24), sweatDark, { pos: [s * 0.13, 0.17, 0], rot: [Math.PI / 2, 0, 0] }));
-    body.add(part(new THREE.TorusGeometry(0.104, 0.022, 12, 24), sweat, { pos: [s * 0.13, 0.245, 0], rot: [Math.PI / 2, 0, 0] }));
+    body.add(part(taper(0.114, 0.092, 0.62), sweat, { pos: [s * 0.12, 0.56, 0] }));
+    body.add(part(new THREE.TorusGeometry(0.088, 0.03, 12, 24), sweatDark, { pos: [s * 0.12, 0.17, 0], rot: [Math.PI / 2, 0, 0] }));
+    body.add(part(new THREE.TorusGeometry(0.095, 0.021, 12, 24), sweat, { pos: [s * 0.12, 0.245, 0], rot: [Math.PI / 2, 0, 0] }));
   }
-  const dadLegs = makeLegPivots(body, body.children.slice(firstLegPart), 0.9, 0.13);
-  body.add(part(sphere(0.27), sweat, { pos: [0, 0.95, 0], scale: [1, 0.5, 0.7] })); // hips
+  const dadLegs = makeLegPivots(body, body.children.slice(firstLegPart), 0.9, 0.12);
+  body.add(part(sphere(0.245), sweat, { pos: [0, 0.95, 0], scale: [1, 0.5, 0.7] })); // hips
 
   // ----- Black hoodie hem peeking out below the vest -----
-  body.add(part(new THREE.CylinderGeometry(0.262, 0.255, 0.08, 40), hoodie, { pos: [0, 0.94, 0], scale: [1.18, 1, 0.8] }));
+  body.add(part(new THREE.CylinderGeometry(0.236, 0.23, 0.08, 40), hoodie, { pos: [0, 0.94, 0], scale: [1.1, 1, 0.78] }));
 
   // ----- Black puffer vest: quilted "puffs" are bumps in the body outline -----
-  const vestKeys = [[0.96, 0.258], [1.05, 0.272], [1.2, 0.282], [1.38, 0.29], [1.5, 0.268]];
+  // A V-shape: slim waist, broad chest and shoulders (he works out)
+  const vestKeys = [[0.96, 0.232], [1.05, 0.238], [1.2, 0.262], [1.38, 0.288], [1.5, 0.27]];
   const puff = y => 0.013 * Math.abs(Math.sin(((y - 0.96) / 0.135) * Math.PI));
   const vestProfile = [];
   for (let y = 0.96; y <= 1.5001; y += 0.01) vestProfile.push([profileAt(vestKeys, y) + puff(y), y]);
   vestProfile.push([0.24, 1.55], [0.19, 1.6], [0.12, 1.635], [0.001, 1.65]);
-  body.add(part(lathe(vestProfile, 48), vest, { scale: [1.18, 1, 0.8] }));
+  body.add(part(lathe(vestProfile, 48), vest, { scale: [1.1, 1, 0.78] }));
 
   // Zipper: little metal teeth that follow the vest's front
   for (let y = 0.98; y <= 1.56; y += 0.022) {
     const r = y <= 1.5 ? profileAt(vestKeys, y) + puff(y) : 0.24;
-    body.add(part(new THREE.BoxGeometry(0.018, 0.012, 0.01), metal, { pos: [0, y, r * 0.8 + 0.003] }));
+    body.add(part(new THREE.BoxGeometry(0.018, 0.012, 0.01), metal, { pos: [0, y, r * 0.78 + 0.003] }));
   }
   body.add(part(new THREE.BoxGeometry(0.022, 0.045, 0.012), metal, { pos: [0, 1.5, 0.222] })); // zipper pull
   // Puffy collar
@@ -185,8 +186,8 @@ export function createDad() {
 
   // ----- Arms in black hoodie sleeves -----
   const armOpts = { r: 0.092, len: 0.44, sleeve: hoodie, cuff: hoodie, skin, handR: 0.078 };
-  const armL = arm(-1, [-0.355, 1.52, 0], armOpts);
-  const armR = arm(1, [0.355, 1.52, 0], armOpts);
+  const armL = arm(-1, [-0.34, 1.52, 0], armOpts);
+  const armR = arm(1, [0.34, 1.52, 0], armOpts);
   body.add(armL, armR);
 
   body.add(part(new THREE.CylinderGeometry(0.075, 0.08, 0.12, 20), skin, { pos: [0, 1.67, 0] })); // neck
@@ -228,7 +229,7 @@ export function createDad() {
   mouth.add(part(new THREE.PlaneGeometry(0.05, 0.009), toon(0xffffff, { outline: false }), { pos: [0, -0.005, 0.001] }));
   head.add(mouth);
 
-  root.userData = { body, head, armL, armR, ...dadLegs, eyes, hipY: 0.9, legRadius: 0.128, height: 1.9, headTop: 1.97 };
+  root.userData = { body, head, armL, armR, ...dadLegs, eyes, hipY: 0.9, legRadius: 0.114, height: 1.9, headTop: 1.97 };
   return root;
 }
 
@@ -261,37 +262,37 @@ export function createEmmy() {
   let firstLegPart = body.children.length;
   // ----- Pink sneakers with white soles and laces -----
   for (const s of [-1, 1]) {
-    body.add(part(roundBox(0.1, 0.075, 0.19, 0.034), sneaker, { pos: [s * 0.075, 0.055, 0.03] }));
-    body.add(part(roundBox(0.108, 0.03, 0.2, 0.013), white, { pos: [s * 0.075, 0.016, 0.03] }));
-    body.add(part(roundBox(0.09, 0.04, 0.05, 0.018), white, { pos: [s * 0.075, 0.04, 0.105] })); // toe cap
-    for (let i = 0; i < 2; i++) body.add(part(new THREE.BoxGeometry(0.045, 0.006, 0.01), toon(0xffffff, { outline: false }), { pos: [s * 0.075, 0.094, 0.035 + i * 0.03], rot: [-0.3, 0, 0] }));
+    body.add(part(roundBox(0.094, 0.075, 0.19, 0.034), sneaker, { pos: [s * 0.068, 0.055, 0.03] }));
+    body.add(part(roundBox(0.1, 0.03, 0.2, 0.013), white, { pos: [s * 0.068, 0.016, 0.03] }));
+    body.add(part(roundBox(0.084, 0.04, 0.05, 0.018), white, { pos: [s * 0.068, 0.04, 0.105] })); // toe cap
+    for (let i = 0; i < 2; i++) body.add(part(new THREE.BoxGeometry(0.045, 0.006, 0.01), toon(0xffffff, { outline: false }), { pos: [s * 0.068, 0.094, 0.035 + i * 0.03], rot: [-0.3, 0, 0] }));
   }
 
   // ----- Light blue jeans with rolled-up cuffs -----
   for (const s of [-1, 1]) {
-    body.add(part(taper(0.068, 0.058, 0.27), jeans, { pos: [s * 0.075, 0.27, 0] }));
-    body.add(part(new THREE.TorusGeometry(0.058, 0.019, 10, 22), jeansCuff, { pos: [s * 0.075, 0.105, 0], rot: [Math.PI / 2, 0, 0] }));
+    body.add(part(taper(0.06, 0.052, 0.27), jeans, { pos: [s * 0.068, 0.27, 0] }));
+    body.add(part(new THREE.TorusGeometry(0.052, 0.018, 10, 22), jeansCuff, { pos: [s * 0.068, 0.105, 0], rot: [Math.PI / 2, 0, 0] }));
   }
-  const emmyLegs = makeLegPivots(body, body.children.slice(firstLegPart), 0.45, 0.075);
-  body.add(part(sphere(0.15), jeans, { pos: [0, 0.475, 0], scale: [1, 0.55, 0.75] }));
+  const emmyLegs = makeLegPivots(body, body.children.slice(firstLegPart), 0.45, 0.068);
+  body.add(part(sphere(0.135), jeans, { pos: [0, 0.475, 0], scale: [1, 0.55, 0.75] }));
 
   // ----- Pink long-sleeved top -----
-  body.add(part(lathe([[0.001, 0.45], [0.14, 0.46], [0.136, 0.55], [0.14, 0.65], [0.134, 0.72], [0.1, 0.765], [0.05, 0.785], [0.001, 0.79]], 40), pink, { scale: [1.05, 1, 0.8] }));
+  body.add(part(lathe([[0.001, 0.45], [0.126, 0.46], [0.12, 0.55], [0.126, 0.65], [0.122, 0.72], [0.092, 0.765], [0.05, 0.785], [0.001, 0.79]], 40), pink, { scale: [1.05, 1, 0.8] }));
 
   // ----- Beige waistcoat: open at the front, with trim and pockets -----
-  const vestProfile = [[0.153, 0.5], [0.149, 0.58], [0.152, 0.68], [0.142, 0.735], [0.115, 0.765]];
+  const vestProfile = [[0.139, 0.5], [0.134, 0.58], [0.138, 0.68], [0.13, 0.735], [0.105, 0.765]];
   const open = 0.55; // how far the front is open
   body.add(part(lathe(vestProfile, 40, open, Math.PI * 2 - open * 2), vest, { scale: [1.05, 1, 0.82] }));
   body.add(part(lathe(vestProfile.map(([r, y]) => [r - 0.004, y]), 40, open, Math.PI * 2 - open * 2), vestInside, { scale: [1.05, 1, 0.82] }));
   for (const s of [-1, 1]) {
-    body.add(part(new THREE.CapsuleGeometry(0.008, 0.22, 4, 8), vestTrim, { pos: [s * 0.151 * Math.sin(open) * 1.05, 0.62, 0.151 * Math.cos(open) * 0.82], rot: [-0.06, 0, 0] }));
-    body.add(part(roundBox(0.05, 0.04, 0.012, 0.005), vestTrim, { pos: [s * 0.1, 0.55, 0.097], rot: [0, s * 0.6, 0] }));
+    body.add(part(new THREE.CapsuleGeometry(0.008, 0.22, 4, 8), vestTrim, { pos: [s * 0.137 * Math.sin(open) * 1.05, 0.62, 0.137 * Math.cos(open) * 0.82], rot: [-0.06, 0, 0] }));
+    body.add(part(roundBox(0.05, 0.04, 0.012, 0.005), vestTrim, { pos: [s * 0.09, 0.55, 0.088], rot: [0, s * 0.6, 0] }));
   }
 
   // ----- Arms in pink sleeves -----
-  const armOpts = { r: 0.054, len: 0.19, sleeve: pink, cuff: pinkCuff, skin, handR: 0.047 };
-  const armL = arm(-1, [-0.175, 0.72, 0], armOpts);
-  const armR = arm(1, [0.175, 0.72, 0], armOpts);
+  const armOpts = { r: 0.049, len: 0.19, sleeve: pink, cuff: pinkCuff, skin, handR: 0.045 };
+  const armL = arm(-1, [-0.158, 0.72, 0], armOpts);
+  const armR = arm(1, [0.158, 0.72, 0], armOpts);
   body.add(armL, armR);
 
   body.add(part(new THREE.CylinderGeometry(0.045, 0.05, 0.07, 16), skin, { pos: [0, 0.79, 0] })); // neck
@@ -352,6 +353,6 @@ export function createEmmy() {
     parent = next;
   }
 
-  root.userData = { body, head, armL, armR, ...emmyLegs, eyes, ponySegments, hipY: 0.45, legRadius: 0.068, height: 1.2, headTop: 1.2 };
+  root.userData = { body, head, armL, armR, ...emmyLegs, eyes, ponySegments, hipY: 0.45, legRadius: 0.06, height: 1.2, headTop: 1.2 };
   return root;
 }
