@@ -4,9 +4,11 @@ It works like `python -m http.server`, but tells the browser not to keep old
 copies of the game files, so you always see the newest version after a change.
 """
 import http.server
+import os
 import socketserver
 
-PORT = 5173
+# Use the port we're given (the Claude app may pick another one), otherwise 5173
+PORT = int(os.environ.get("PORT", 5173))
 
 
 class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
