@@ -5,8 +5,21 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toon } from './toon.js';
 
-const rand = (a, b) => a + Math.random() * (b - a);
-const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+export const rand = (a, b) => a + Math.random() * (b - a);
+export const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+/** A texture drawn in code: draw(ctx, w, h) */
+export function makeTexture(w, h, draw, repeatX = 1, repeatY = 1) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 4;
+  return tex;
+}
 
 export function mesh(geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat);
@@ -263,7 +276,7 @@ export function buildLog(double = false) {
   return g;
 }
 
-export function buildCrates(count = 1) {
+export function buildCrates(count = 1, { snow = true } = {}) {
   const g = new THREE.Group();
   const wood = toon(0xb57a42, { outlineColor: 0x4a2f14 });
   const slat = toon(0x8a5a2b, { outline: false });
@@ -278,16 +291,16 @@ export function buildCrates(count = 1) {
       g.add(p);
     }
   }
-  g.add(mesh(new RoundedBoxGeometry(0.56, 0.08, 0.56, 2, 0.035), M.snow, count > 1 ? 0.06 : 0, count * 0.6 + 0.02, 0));
+  if (snow) g.add(mesh(new RoundedBoxGeometry(0.56, 0.08, 0.56, 2, 0.035), M.snow, count > 1 ? 0.06 : 0, count * 0.6 + 0.02, 0));
   return g;
 }
 
-export function buildFence() {
+export function buildFence({ color = 0x9a6a3c, snow = true } = {}) {
   const g = new THREE.Group();
-  const wood = toon(0x9a6a3c, { outlineColor: 0x40280f });
+  const wood = toon(color, { outlineColor: new THREE.Color(color).multiplyScalar(0.4).getHex() });
   for (const x of [-1.15, 0, 1.15]) g.add(mesh(new RoundedBoxGeometry(0.1, 0.62, 0.1, 2, 0.02), wood, x, 0.31, 0));
   for (const y of [0.2, 0.42]) g.add(mesh(new RoundedBoxGeometry(2.5, 0.09, 0.05, 2, 0.02), wood, 0, y, 0.05));
-  g.add(mesh(new RoundedBoxGeometry(2.4, 0.05, 0.12, 2, 0.02), M.snow, 0, 0.49, 0.05));
+  if (snow) g.add(mesh(new RoundedBoxGeometry(2.4, 0.05, 0.12, 2, 0.02), M.snow, 0, 0.49, 0.05));
   return g;
 }
 
@@ -343,36 +356,38 @@ export function buildPenguin() {
 }
 
 // A small snowdrift that gives a little hop
-export function buildKicker() {
+export function buildKicker(color = null) {
   const g = new THREE.Group();
-  const m = mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), M.snowBright, 0, -0.05, 0);
+  const mat = color == null ? M.snowBright : toon(color, { outlineColor: new THREE.Color(color).multiplyScalar(0.55).getHex() });
+  const m = mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat, 0, -0.05, 0);
   m.scale.set(1.2, 0.5, 1.1);
   g.add(m);
   return g;
 }
 
-export function buildRamp() {
+export function buildRamp({ color = 0x8fd0ff, outline = 0x2a6aa8, stripe = 0xffffff, flag = 0xff5a5a } = {}) {
   const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(3, 0), new THREE.Vector2(3, 0.8)]);
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 2.4, bevelEnabled: false });
   geo.rotateY(Math.PI / 2);
   geo.translate(-1.2, -0.15, 1.5);
   const g = new THREE.Group();
-  g.add(mesh(geo, toon(0x8fd0ff, { outlineColor: 0x2a6aa8 })));
+  g.add(mesh(geo, toon(color, { outlineColor: outline })));
   // stripes on the ramp
   for (const x of [-0.8, 0, 0.8]) {
-    const s = mesh(new THREE.BoxGeometry(0.22, 0.02, 3.05), toon(0xffffff, { outline: false }), x, 0.27, 0);
+    const s = mesh(new THREE.BoxGeometry(0.22, 0.02, 3.05), toon(stripe, { outline: false }), x, 0.27, 0);
     s.rotation.x = Math.atan2(0.8, 3);
     g.add(s);
   }
   for (const s of [-1, 1]) {
     g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6), toon(0xffffff), s * 1.3, 1.15, -1.5));
-    g.add(mesh(new THREE.BoxGeometry(0.02, 0.22, 0.32), toon(0xff5a5a), s * 1.3, 1.53, -1.34));
+    g.add(mesh(new THREE.BoxGeometry(0.02, 0.22, 0.32), toon(flag), s * 1.3, 1.53, -1.34));
   }
   return g;
 }
 
 const iceMat = toon(0xa6e2ff, { opacity: 0.85, emissive: 0x1a3a50 });
-export function buildIce(x0, z0, heightAt) {
+/** A flat oval patch that follows the bumps underneath it (ice, quicksand, oil...) */
+export function buildIce(x0, z0, heightAt, mat = iceMat) {
   const geo = new THREE.RingGeometry(0.001, 1, 28, 5);
   geo.rotateX(-Math.PI / 2);
   geo.scale(2.2, 1, 3.4);
@@ -380,7 +395,7 @@ export function buildIce(x0, z0, heightAt) {
   const h0 = heightAt(x0, z0);
   for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(x0 + pos.getX(i), z0 + pos.getZ(i)) - h0 + 0.05);
   geo.computeVertexNormals();
-  const m = mesh(geo, iceMat);
+  const m = mesh(geo, mat);
   m.castShadow = false;
   const g = new THREE.Group();
   g.add(m);
@@ -390,15 +405,15 @@ export function buildIce(x0, z0, heightAt) {
 // ---------------------------------------------------------------------
 //  Scenery beside the track
 // ---------------------------------------------------------------------
-export function buildMarker() {
+export function buildMarker(color = 0xff7a1a, band = 0x222226) {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.2, 8), toon(0xff7a1a), 0, 0.6, 0));
-  g.add(mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.18, 8), toon(0x222226), 0, 0.85, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.2, 8), toon(color), 0, 0.6, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.18, 8), toon(band), 0, 0.85, 0));
   return g;
 }
 
-export function buildMound() {
-  const m = mesh(new THREE.SphereGeometry(1, 14, 8), toon(0xf2f7ff, { outline: false }), 0, -0.25, 0);
+export function buildMound(color = 0xf2f7ff) {
+  const m = mesh(new THREE.SphereGeometry(1, 14, 8), toon(color, { outline: false }), 0, -0.25, 0);
   m.scale.set(rand(0.8, 1.8), rand(0.4, 0.8), rand(0.8, 1.6));
   const g = new THREE.Group();
   g.add(m);
@@ -430,8 +445,8 @@ export function buildCabin() {
   return g;
 }
 
-export function buildSideFence() {
-  const g = buildFence();
+export function buildSideFence(opts) {
+  const g = buildFence(opts);
   g.scale.set(1.3, 1.1, 1);
   return g;
 }
@@ -459,11 +474,11 @@ export function buildMountains() {
 }
 
 // Fluffy cartoon clouds
-export function buildClouds() {
+export function buildClouds(count = 14, color = 0xffffff) {
   const g = new THREE.Group();
-  const mat = toon(0xffffff, { outline: false }).clone();
+  const mat = toon(color, { outline: false }).clone();
   mat.fog = false;
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < count; i++) {
     const c = new THREE.Group();
     const n = 4 + Math.floor(Math.random() * 3);
     for (let k = 0; k < n; k++) {
@@ -563,4 +578,32 @@ export function buildMilestoneArch(meters, width) {
     g.add(f);
   }
   return g;
+}
+
+// ---------------------------------------------------------------------
+//  Gifts to collect
+// ---------------------------------------------------------------------
+const GIFT_COLORS = [[0xff4f7b, 0xffe066], [0x3d8bff, 0xffffff], [0x22c38e, 0xff5a5a], [0xa56bff, 0xffd23f], [0xffa41c, 0x3d8bff]];
+const giftProtos = [];
+export function buildGift() {
+  if (!giftProtos.length) {
+    for (const [box, ribbon] of GIFT_COLORS) {
+      const g = new THREE.Group();
+      const spin = new THREE.Group();
+      spin.name = 'spin';
+      g.add(spin);
+      const rib = toon(ribbon, { outlineColor: new THREE.Color(ribbon).multiplyScalar(0.4).getHex() });
+      spin.add(mesh(new RoundedBoxGeometry(0.42, 0.42, 0.42, 3, 0.05), toon(box, { emissive: new THREE.Color(box).multiplyScalar(0.18).getHex() }), 0, 0, 0));
+      spin.add(mesh(new THREE.BoxGeometry(0.44, 0.44, 0.1), rib));
+      spin.add(mesh(new THREE.BoxGeometry(0.1, 0.44, 0.44), rib));
+      for (const s of [-1, 1]) {
+        const bow = mesh(new THREE.TorusGeometry(0.09, 0.035, 8, 16), rib, s * 0.08, 0.27, 0);
+        bow.rotation.set(0, Math.PI / 2, s * 0.5);
+        spin.add(bow);
+      }
+      g.userData.kind = 'gift';
+      giftProtos.push(g);
+    }
+  }
+  return pick(giftProtos).clone();
 }
