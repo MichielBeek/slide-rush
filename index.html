@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="nl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -39,29 +39,30 @@
       <span class="logo-text"><span class="l1">Slide</span><span class="l2">Rush!</span></span>
     </div>
 
-    <nav class="modes menu-only" aria-label="Game mode">
+    <nav class="modes menu-only" data-i18n-aria="gameMode">
       <span class="mode-indicator"></span>
       <button class="mode selected" data-mode="solo">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.2"/><path d="M5.5 20c.6-4 3.2-6.2 6.5-6.2s5.9 2.2 6.5 6.2"/></svg>
-        Single
+        <span data-i18n="single">Single</span>
       </button>
       <button class="mode" data-mode="duo">
         <svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="2.8"/><circle cx="16.5" cy="9" r="2.3"/><path d="M2.5 19.5c.5-3.4 2.7-5.3 5.5-5.3s5 1.9 5.5 5.3M13.5 19.5c.3-2.6 1.6-4.3 3.6-4.3 2.2 0 3.6 1.7 4 4.3"/></svg>
-        Duo
+        <span data-i18n="duo">Duo</span>
       </button>
       <button class="mode" data-mode="together">
         <svg viewBox="0 0 24 24"><path d="M3 16h15.5c1.5 0 2.5-1 2.5-2.5"/><path d="M5 19h12"/><circle cx="9" cy="8" r="2.6"/><circle cx="15" cy="9.4" r="2"/></svg>
-        Together
+        <span data-i18n="together">Together</span>
       </button>
     </nav>
 
     <div class="top-right">
       <div class="sound-toggles">
-        <button class="round-btn" id="toggle-sfx" title="Sound effects on/off">🔊</button>
-        <button class="round-btn" id="toggle-music" title="Music on/off">🎵</button>
+        <button class="round-btn" id="toggle-sfx" data-i18n-title="sfxTitle">🔊</button>
+        <button class="round-btn" id="toggle-music" data-i18n-title="musicTitle">🎵</button>
+        <button class="round-btn lang-btn" id="toggle-lang" data-i18n-title="langTitle"><span id="lang-code">NL</span></button>
       </div>
-      <div class="wallet menu-only" title="Gifts collected in all your rides">
-        <span class="wallet-icon">🎁</span><b id="wallet">0</b><small>gifts</small>
+      <div class="wallet menu-only" data-i18n-title="walletTitle">
+        <span class="wallet-icon">🎁</span><b id="wallet">0</b><small data-i18n="gifts">gifts</small>
       </div>
     </div>
   </header>
@@ -71,10 +72,10 @@
     <div class="tabs" role="tablist">
       <span class="tab-indicator"></span>
       <button class="tab selected" data-tab="world" role="tab">
-        <svg viewBox="0 0 24 24"><path d="M3 19 L10 8 L14 14 L17 10 L21 19 Z"/></svg>World
+        <svg viewBox="0 0 24 24"><path d="M3 19 L10 8 L14 14 L17 10 L21 19 Z"/></svg><span data-i18n="world">World</span>
       </button>
       <button class="tab" data-tab="sled" role="tab">
-        <svg viewBox="0 0 24 24"><path d="M3 15h15c1.7 0 3-1.3 3-3"/><path d="M6 15v3M15 15v3M4 18h14"/></svg>Sled
+        <svg viewBox="0 0 24 24"><path d="M3 15h15c1.7 0 3-1.3 3-3"/><path d="M6 15v3M15 15v3M4 18h14"/></svg><span data-i18n="sled">Sled</span>
       </button>
     </div>
 
@@ -93,7 +94,7 @@
   <!-- ================= Menu: right rail (mode, riders, start) ================= -->
   <aside class="rail rail-right menu-only">
     <div class="mode-info">
-      <span class="eyebrow">Game mode</span>
+      <span class="eyebrow" data-i18n="gameMode">Game mode</span>
       <h2 id="mode-title">Single player</h2>
       <p id="mode-desc">One rider, one sled.</p>
     </div>
@@ -104,14 +105,14 @@
           <span class="avatar">P</span>
           <div class="who">
             <span class="badge">Player 1</span>
-            <input class="name" maxlength="14" aria-label="Dad's name" spellcheck="false" />
+            <input class="name" maxlength="14" data-i18n-aria="dadAria" spellcheck="false" />
           </div>
           <span class="check" aria-hidden="true">✓</span>
         </div>
         <ul class="stats">
-          <li><span>Speed</span><b data-v="5"><i></i><i></i><i></i><i></i><i></i></b></li>
-          <li><span>Steering</span><b data-v="2"><i></i><i></i><i></i><i></i><i></i></b></li>
-          <li><span>Jump</span><b data-v="3"><i></i><i></i><i></i><i></i><i></i></b></li>
+          <li><span data-i18n="speed">Speed</span><b data-v="5"><i></i><i></i><i></i><i></i><i></i></b></li>
+          <li><span data-i18n="steering">Steering</span><b data-v="2"><i></i><i></i><i></i><i></i><i></i></b></li>
+          <li><span data-i18n="jump">Jump</span><b data-v="3"><i></i><i></i><i></i><i></i><i></i></b></li>
         </ul>
         <div class="card-foot">
           <span class="card-sled"></span>
@@ -125,14 +126,14 @@
           <span class="avatar">E</span>
           <div class="who">
             <span class="badge">Player 2</span>
-            <input class="name" maxlength="14" aria-label="Daughter's name" spellcheck="false" />
+            <input class="name" maxlength="14" data-i18n-aria="emmyAria" spellcheck="false" />
           </div>
           <span class="check" aria-hidden="true">✓</span>
         </div>
         <ul class="stats">
-          <li><span>Speed</span><b data-v="3"><i></i><i></i><i></i><i></i><i></i></b></li>
-          <li><span>Steering</span><b data-v="5"><i></i><i></i><i></i><i></i><i></i></b></li>
-          <li><span>Jump</span><b data-v="5"><i></i><i></i><i></i><i></i><i></i></b></li>
+          <li><span data-i18n="speed">Speed</span><b data-v="3"><i></i><i></i><i></i><i></i><i></i></b></li>
+          <li><span data-i18n="steering">Steering</span><b data-v="5"><i></i><i></i><i></i><i></i><i></i></b></li>
+          <li><span data-i18n="jump">Jump</span><b data-v="5"><i></i><i></i><i></i><i></i><i></i></b></li>
         </ul>
         <div class="card-foot">
           <span class="card-sled"></span>
@@ -144,15 +145,15 @@
 
     <button id="start">
       <span class="start-text">
-        <span class="start-label">Let's ride!</span>
+        <span class="start-label" data-i18n="letsRide">Let's ride!</span>
         <span class="start-sub" id="start-sub">Snowy Mountain</span>
       </span>
       <span class="start-arrow">➜</span>
     </button>
-    <p class="start-hint">or press <kbd>Enter</kbd></p>
+    <p class="start-hint"><span data-i18n="orPress">or press</span> <kbd>Enter</kbd></p>
   </aside>
 
-  <p class="menu-hint menu-only">Click a name to rename · drag to look around</p>
+  <p class="menu-hint menu-only" data-i18n="menuHint">Click a name to rename · drag to look around</p>
 
   <!-- ================= In-game display ================= -->
   <div id="hud" class="ride-only">
@@ -162,7 +163,7 @@
           <circle class="ring-track" cx="32" cy="32" r="27"/>
           <circle class="ring-fill" id="level-ring" cx="32" cy="32" r="27"/>
         </svg>
-        <div class="level-num"><small>LVL</small><b id="level">1</b></div>
+        <div class="level-num"><small data-i18n="level">LVL</small><b id="level">1</b></div>
       </div>
       <div class="sled-chip">
         <img id="hud-sled-img" alt="" />
@@ -174,7 +175,7 @@
       <div class="big-dist"><b id="dist">0</b><i>m</i></div>
       <div class="next-row">
         <div class="nextbar"><span id="nextfill"></span></div>
-        <span class="next-label">next <b id="next">50</b> m</span>
+        <span class="next-label"><span data-i18n="next">next</span> <b id="next">50</b> m</span>
       </div>
     </div>
 
@@ -188,14 +189,14 @@
           </svg>
           <div class="gauge-num"><b id="speed">0</b><small>km/h</small></div>
         </div>
-        <div class="chip best-chip"><span class="chip-label">Best</span><b id="best">0</b><small>m</small></div>
+        <div class="chip best-chip"><span class="chip-label" data-i18n="best">Best</span><b id="best">0</b><small>m</small></div>
         <div class="chip" id="lives" hidden></div>
-        <div class="chip shield-chip" id="shield-chip" hidden><span class="chip-icon">🛡️</span><small>Shield</small></div>
+        <div class="chip shield-chip" id="shield-chip" hidden><span class="chip-icon">🛡️</span><small data-i18n="shield">Shield</small></div>
       </div>
       <div class="gift-big" id="gift-chip">
         <span class="gift-icon">🎁</span>
         <b id="gifts">0</b>
-        <small class="gift-rec">Best <span id="gift-best">0</span></small>
+        <small class="gift-rec"><span data-i18n="best">Best</span> <span id="gift-best">0</span></small>
       </div>
     </div>
   </div>
@@ -208,10 +209,10 @@
 
   <div id="pause" hidden>
     <div class="pause-card comic">
-      <span class="eyebrow">Paused</span>
-      <h3>Take a breather!</h3>
+      <span class="eyebrow" data-i18n="paused">Paused</span>
+      <h3 data-i18n="breather">Take a breather!</h3>
       <div class="pause-keys" id="pause-keys"></div>
-      <p>Press <kbd>P</kbd> to continue · <kbd>Esc</kbd> for the menu</p>
+      <p data-i18n-html="pauseHelp">Press <kbd>P</kbd> to continue · <kbd>Esc</kbd> for the menu</p>
     </div>
   </div>
 
@@ -240,14 +241,14 @@
         <p id="go-gift-best" class="go-best"></p>
       </div>
       <div class="go-stats">
-        <div><span>Top speed</span><b id="go-speed">0</b><small>km/h</small></div>
-        <div><span>Level</span><b id="go-level">1</b></div>
-        <div class="gift-stat"><span>Gifts</span><b id="go-gifts">0</b></div>
-        <div><span>Jumps</span><b id="go-jumps">0</b></div>
+        <div><span data-i18n="topSpeed">Top speed</span><b id="go-speed">0</b><small>km/h</small></div>
+        <div><span data-i18n="levelWord">Level</span><b id="go-level">1</b></div>
+        <div class="gift-stat"><span data-i18n="giftsWord">Gifts</span><b id="go-gifts">0</b></div>
+        <div><span data-i18n="jumps">Jumps</span><b id="go-jumps">0</b></div>
       </div>
       <div class="go-buttons">
-        <button id="again" class="btn btn-green">Ride again <kbd>Enter</kbd></button>
-        <button id="to-menu" class="btn btn-cream">Menu <kbd>Esc</kbd></button>
+        <button id="again" class="btn btn-green"><span data-i18n="rideAgain">Ride again</span> <kbd>Enter</kbd></button>
+        <button id="to-menu" class="btn btn-cream"><span data-i18n="menu">Menu</span> <kbd>Esc</kbd></button>
       </div>
     </div>
   </div>

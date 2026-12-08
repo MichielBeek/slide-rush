@@ -164,6 +164,13 @@ kbd {
   content: ""; position: absolute; left: 18%; right: 18%; top: 50%; height: 0.24rem; border-radius: 1rem;
   background: var(--red); border: 0.1rem solid var(--ink); transform: rotate(-40deg);
 }
+/* Language switch: a little flag-striped badge saying NL or EN */
+.lang-btn { background: linear-gradient(180deg, #ff5a5f 0 33%, #fff 33% 67%, #3a6dff 67%); }
+.lang-btn span {
+  font-family: var(--title); font-size: 1.05rem; color: #fff; letter-spacing: 0.02em; padding-top: 0.15rem;
+  text-shadow: var(--outline-text);
+}
+.screen-ride .lang-btn { display: none; }
 .screen-ride .round-btn { width: 2.5rem; height: 2.5rem; font-size: 1.1rem; }
 .screen-ride .sound-toggles { position: fixed; bottom: 1rem; right: 1.2rem; }
 

@@ -9,6 +9,7 @@ import { createNameplate, PLATE_FONT } from './nameplate.js';
 import { WORLD_LIST, worldById, skyTexture } from './worlds.js';
 import { SLEDS, sledById, ABILITIES, pips, fit } from './sleds.js';
 import { sound } from './sound.js';
+import { t, list, lang, setLang, applyStatic, worldText, sledText, abilityLabel } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const load = (key, fallback) => { try { return { ...fallback, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return { ...fallback }; } };
@@ -297,27 +298,31 @@ document.fonts?.load(PLATE_FONT).then(() => { plates.dad.setName(nameOf('dad'));
 const K = k => `<kbd>${k}</kbd>`;
 const MODES = {
   solo: {
-    title: 'Single player',
-    desc: 'One rider, one sled. Pick who rides and dodge everything on the way down.',
-    keys: {
-      dad: `${K('WASD')}<span class="sep">or</span>${K('Arrows')}<span class="sep">·</span>${K('Space')} jump`,
-      emmy: `${K('WASD')}<span class="sep">or</span>${K('Arrows')}<span class="sep">·</span>${K('Space')} jump`,
+    get title() { return t('soloTitle'); },
+    get desc() { return t('soloDesc'); },
+    get keys() {
+      const k = `${K('WASD')}<span class="sep">${t('or')}</span>${K('Arrows')}<span class="sep">·</span>${K('Space')} ${t('jumpW')}`;
+      return { dad: k, emmy: k };
     },
   },
   duo: {
-    title: 'Duo',
-    desc: 'Two sleds side by side, never more than 8 m apart. You share 3 lives.',
-    keys: {
-      dad: `${K('W')}${K('A')}${K('S')}${K('D')}<span class="sep">+</span>${K('Space')} jump`,
-      emmy: `${K('←')}${K('↑')}${K('↓')}${K('→')}<span class="sep">+</span>${K('Num 0')} jump`,
+    get title() { return t('duoTitle'); },
+    get desc() { return t('duoDesc'); },
+    get keys() {
+      return {
+        dad: `${K('W')}${K('A')}${K('S')}${K('D')}<span class="sep">+</span>${K('Space')} ${t('jumpW')}`,
+        emmy: `${K('←')}${K('↑')}${K('↓')}${K('→')}<span class="sep">+</span>${K('Num 0')} ${t('jumpW')}`,
+      };
     },
   },
   together: {
-    title: 'Together',
-    desc: 'One big sled for two. Player 1 steers and sets the speed, Player 2 leans and jumps.',
-    keys: {
-      dad: `${K('A')}${K('D')} steer<span class="sep">·</span>${K('W')}${K('S')} speed`,
-      emmy: `${K('←')}${K('→')} lean<span class="sep">·</span>${K('Num 0')} jump`,
+    get title() { return t('togetherTitle'); },
+    get desc() { return t('togetherDesc'); },
+    get keys() {
+      return {
+        dad: `${K('A')}${K('D')} ${t('steerW')}<span class="sep">·</span>${K('W')}${K('S')} ${t('speedW')}`,
+        emmy: `${K('←')}${K('→')} ${t('lean')}<span class="sep">·</span>${K('Num 0')} ${t('jumpW')}`,
+      };
     },
   },
 };
@@ -337,10 +342,10 @@ function refreshCards() {
     c.classList.toggle('selected', on);
     c.classList.toggle('dimmed', !on);
     c.querySelector('.keys').innerHTML = MODES[mode].keys[id];
-    c.querySelector('.badge').textContent = mode === 'solo' ? (on ? 'Riding' : 'Tap to ride') : (id === 'dad' ? 'Player 1' : 'Player 2');
+    c.querySelector('.badge').textContent = mode === 'solo' ? (on ? t('riding') : t('tapToRide')) : (id === 'dad' ? t('player1') : t('player2'));
     const who = mode === 'together' ? 'together' : id;
     const s = sledById(sledChoice[who]);
-    c.querySelector('.card-sled').innerHTML = on ? `<img src="${sledThumbs[s.id]}" alt="">${s.name}` : '';
+    c.querySelector('.card-sled').innerHTML = on ? `<img src="${sledThumbs[s.id]}" alt="">${sledText(s, 'name')}` : '';
     const b = mode === 'solo' ? bestFor(worldId, id) : bestFor(worldId, mode);
     const gb = mode === 'solo' ? giftBestFor(worldId, id) : giftBestFor(worldId, mode);
     c.querySelector('.card-best').innerHTML = (b ? `<span>🏆 <b>${b}</b> m</span>` : '') + (gb ? `<span>🎁 <b>${gb}</b></span>` : '');
@@ -428,27 +433,27 @@ const WORLD_ART = {
 };
 function buildWorldTiles() {
   $('worlds').innerHTML = WORLD_LIST.map(W => `
-    <button class="world-tile" data-world="${W.id}" title="${W.tagline}" style="--w1:${W.colors[0]};--w2:${W.colors[1]};--w3:${W.colors[2]}">
+    <button class="world-tile" data-world="${W.id}" title="${worldText(W, 'tagline')}" style="--w1:${W.colors[0]};--w2:${W.colors[1]};--w3:${W.colors[2]}">
       <span class="art">${WORLD_ART[W.id] || ''}</span>
       <span class="emoji">${W.emoji}</span>
-      ${W.isNew ? '<span class="new-tag">New!</span>' : ''}
+      ${W.isNew ? `<span class="new-tag">${t('newTag')}</span>` : ''}
       <span class="info">
-        <b>${W.name}</b>
+        <b>${worldText(W, 'name')}</b>
         <em class="world-best"></em>
       </span>
       <span class="check" aria-hidden="true">✓</span>
     </button>`).join('');
-  document.querySelectorAll('.world-tile').forEach(t => t.addEventListener('click', () => { sound.play('select'); setWorld(t.dataset.world); }));
+  document.querySelectorAll('.world-tile').forEach(tile => tile.addEventListener('click', () => { sound.play('select'); setWorld(tile.dataset.world); }));
 }
 function refreshWorldTiles() {
-  document.querySelectorAll('.world-tile').forEach(t => {
-    const W = worldById(t.dataset.world);
-    t.classList.toggle('selected', W.id === worldId);
+  document.querySelectorAll('.world-tile').forEach(tile => {
+    const W = worldById(tile.dataset.world);
+    tile.classList.toggle('selected', W.id === worldId);
     const who = mode === 'solo' ? selectedRider : mode;
     const b = bestFor(W.id, who), gb = giftBestFor(W.id, who);
-    t.querySelector('.world-best').innerHTML = b || gb
+    tile.querySelector('.world-best').innerHTML = b || gb
       ? `<span>🏆 <b>${b}</b>m</span>${gb ? `<span>🎁 <b>${gb}</b></span>` : ''}`
-      : '<span class="rec-none">No record yet</span>';
+      : `<span class="rec-none">${t('noRecord')}</span>`;
   });
 }
 function setWorld(id) {
@@ -457,8 +462,8 @@ function setWorld(id) {
   document.body.dataset.world = worldId;
   const W = worldById(worldId);
   buildBackdrop(W);
-  $('start-sub').textContent = `${W.emoji} ${W.name}`;
-  $('world-tagline').textContent = `${W.emoji} ${W.tagline}`;
+  $('start-sub').textContent = `${W.emoji} ${worldText(W, 'name')}`;
+  $('world-tagline').textContent = `${W.emoji} ${worldText(W, 'tagline')}`;
   refreshWorldTiles();
   refreshCards();
   refreshSledPicker();
@@ -467,19 +472,19 @@ function setWorld(id) {
 // ---------- sled picker ----------
 const STAR = n => `${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i>`;
 const SURFACE_ICON = { snow: '❄️', sand: '🏜️', junk: '⚙️' };
-const SURFACE_NAME = { snow: 'Smooth', sand: 'Soft', junk: 'Rough' };
+const SURFACE_NAME = { get snow() { return t('smooth'); }, get sand() { return t('soft'); }, get junk() { return t('rough'); } };
 const sledTarget = () => (mode === 'together' ? 'together' : mode === 'solo' ? selectedRider : duoTarget);
 function buildSledTiles() {
   $('sleds').innerHTML = SLEDS.map(s => `
-    <button class="sled-tile" data-sled="${s.id}" title="${s.name}">
+    <button class="sled-tile" data-sled="${s.id}" title="${sledText(s, 'name')}">
       <img src="${sledThumbs[s.id]}" alt="">
-      <span>${s.name}</span>
-      ${s.ability ? `<i class="ability" title="${ABILITIES[s.ability].label}">${ABILITIES[s.ability].icon}</i>` : ''}
+      <span>${sledText(s, 'name')}</span>
+      ${s.ability ? `<i class="ability" title="${abilityLabel(s.ability, ABILITIES[s.ability])}">${ABILITIES[s.ability].icon}</i>` : ''}
       <em class="fit"></em>
     </button>`).join('');
-  document.querySelectorAll('.sled-tile').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.sled-tile').forEach(tile => tile.addEventListener('click', () => {
     sound.play('select');
-    sledChoice[sledTarget()] = t.dataset.sled;
+    sledChoice[sledTarget()] = tile.dataset.sled;
     save(SLEDS_KEY, sledChoice);
     refreshSledPicker();
     refreshCards();
@@ -492,25 +497,25 @@ function refreshSledPicker() {
   const target = sledTarget();
   const current = sledById(sledChoice[target]);
   $('sled-for').innerHTML = mode === 'duo'
-    ? `<span>Sled for</span>${['dad', 'emmy'].map(id => `<button class="for-chip ${id}${duoTarget === id ? ' on' : ''}" data-for="${id}">${nameOf(id)}</button>`).join('')}`
-    : `<span>Sled for</span><b class="for-name ${mode === 'together' ? 'both' : target}">${mode === 'together' ? `${nameOf('dad')} & ${nameOf('emmy')}` : nameOf(target)}</b>`;
+    ? `<span>${t('sledFor')}</span>${['dad', 'emmy'].map(id => `<button class="for-chip ${id}${duoTarget === id ? ' on' : ''}" data-for="${id}">${nameOf(id)}</button>`).join('')}`
+    : `<span>${t('sledFor')}</span><b class="for-name ${mode === 'together' ? 'both' : target}">${mode === 'together' ? `${nameOf('dad')} & ${nameOf('emmy')}` : nameOf(target)}</b>`;
   $('sled-for').querySelectorAll('.for-chip').forEach(b => b.addEventListener('click', () => { sound.play('click'); duoTarget = b.dataset.for; refreshSledPicker(); }));
-  document.querySelectorAll('.sled-tile').forEach(t => {
-    const s = sledById(t.dataset.sled);
-    t.classList.toggle('selected', s.id === current.id);
+  document.querySelectorAll('.sled-tile').forEach(tile => {
+    const s = sledById(tile.dataset.sled);
+    tile.classList.toggle('selected', s.id === current.id);
     const f = fit(s.surface[W.surface]);
-    const el = t.querySelector('.fit');
+    const el = tile.querySelector('.fit');
     el.className = `fit f${f}`;
     const g = SURFACE_NAME[W.surface].toLowerCase();
-    el.title = f === 3 ? `Great on ${g} ground` : f === 2 ? `Good on ${g} ground` : `Slow on ${g} ground`;
+    el.title = t(f === 3 ? 'great' : f === 2 ? 'good' : 'slow', { g });
   });
   const bar = (label, m) => `<li><span>${label}</span><b data-v="${pips(m)}"><i></i><i></i><i></i><i></i><i></i></b></li>`;
   const ab = current.ability ? ABILITIES[current.ability] : null;
   $('sled-detail').innerHTML = `
-    <div class="sd-head"><img src="${sledThumbs[current.id]}" alt=""><div><b>${current.name}</b><p>${current.desc}</p></div></div>
-    <ul class="stats sled-stats">${bar('Speed', current.speed)}${bar('Steering', current.steer)}${bar('Jump', current.jump)}</ul>
+    <div class="sd-head"><img src="${sledThumbs[current.id]}" alt=""><div><b>${sledText(current, 'name')}</b><p>${sledText(current, 'desc')}</p></div></div>
+    <ul class="stats sled-stats">${bar(t('speed'), current.speed)}${bar(t('steering'), current.steer)}${bar(t('jump'), current.jump)}</ul>
     <div class="surfaces">${['snow', 'sand', 'junk'].map(k => `<span class="surf${k === W.surface ? ' here' : ''}"><small>${SURFACE_ICON[k]} ${SURFACE_NAME[k]}</small>${STAR(fit(current.surface[k]))}</span>`).join('')}</div>
-    ${ab ? `<div class="ability-badge">${ab.icon} ${ab.label}</div>` : ''}`;
+    ${ab ? `<div class="ability-badge">${ab.icon} ${abilityLabel(current.ability, ab)}</div>` : ''}`;
 }
 
 // ---------- the ride ----------
@@ -542,22 +547,13 @@ function setPaused(v) {
 }
 
 // ---------- old-school comic bursts: POW! BONK! WHOOSH! ----------
-const POW_WORDS = {
-  crash: [['BONK!', 'red'], ['CRASH!', 'red'], ['KA-POW!', ''], ['OUCH!', 'red'], ['BAM!', '']],
-  jump: [['BOING!', 'blue'], ['WHEE!', 'pink'], ['HOP!', 'green'], ['YIPPEE!', 'blue']],
-  launch: [['WHOOSH!', 'blue'], ['ZOOM!', 'purple'], ['YEEHAW!', ''], ['SKY HIGH!', 'blue']],
-  land: [['THUD!', ''], ['STOMP!', ''], ['BOOM!', 'red']],
-  gift: [['YOINK!', 'pink'], ['SWEET!', 'pink'], ['MINE!', 'pink'], ['GOTCHA!', 'green']],
-  level: [['ZOOM! FASTER!', 'green'], ['TURBO!', 'purple'], ['VROOOM!', 'green']],
-  shield: [['CLANG!', 'purple'], ['BLOCKED!', 'purple']],
-  record: [['KA-BOOM!', '']],
-};
 let lastPow = 0;
 function pow(kind, { x, y, big = false, force = false } = {}) {
   const now = performance.now();
   if (!force && now - lastPow < 450) return; // not too many at once
   lastPow = now;
-  const [word, cls] = POW_WORDS[kind][Math.floor(Math.random() * POW_WORDS[kind].length)];
+  const words = list('pow')[kind];
+  const [word, cls] = words[Math.floor(Math.random() * words.length)];
   const el = document.createElement('div');
   el.className = `pow ${cls}`;
   el.innerHTML = `<b>${word}</b>`;
@@ -575,9 +571,9 @@ function pow(kind, { x, y, big = false, force = false } = {}) {
 function rideHint() {
   const g = (...parts) => `<span class="grp">${parts.join('')}</span>`;
   const who = id => `<span class="who ${id}">${nameOf(id)}</span>`;
-  if (mode === 'duo') return g(who('dad'), K('W'), K('A'), K('S'), K('D'), '+', K('Space')) + g(who('emmy'), K('←'), K('↑'), K('↓'), K('→'), '+', K('Num 0')) + g(K('P'), 'pause');
-  if (mode === 'together') return g(who('dad'), K('A'), K('D'), 'steer', K('W'), K('S'), 'speed') + g(who('emmy'), K('←'), K('→'), 'lean', K('Num 0'), 'jump') + g(K('P'), 'pause');
-  return g('Steer', K('A'), K('D'), '/', K('←'), K('→')) + g('Speed', K('W'), K('S')) + g('Jump', K('Space'), '/', K('Num 0')) + g(K('P'), 'pause', K('Esc'), 'menu');
+  if (mode === 'duo') return g(who('dad'), K('W'), K('A'), K('S'), K('D'), '+', K('Space')) + g(who('emmy'), K('←'), K('↑'), K('↓'), K('→'), '+', K('Num 0')) + g(K('P'), t('pause'));
+  if (mode === 'together') return g(who('dad'), K('A'), K('D'), t('steerW'), K('W'), K('S'), t('speedW')) + g(who('emmy'), K('←'), K('→'), t('lean'), K('Num 0'), t('jumpW')) + g(K('P'), t('pause'));
+  return g(t('steer'), K('A'), K('D'), '/', K('←'), K('→')) + g(t('speedKey'), K('W'), K('S')) + g(t('jumpKey'), K('Space'), '/', K('Num 0')) + g(K('P'), t('pause'), K('Esc'), t('menuKey'));
 }
 
 const HEART = '<path d="M12 21s-7.5-4.6-9.6-9.4C.9 8 3 4 6.8 4c2.2 0 3.8 1.3 5.2 3 1.4-1.7 3-3 5.2-3C21 4 23.1 8 21.6 11.6 19.5 16.4 12 21 12 21z" fill="url(#hg)"/><path d="M6.5 6.5c-1.5.3-2.6 1.7-2.5 3.3" stroke="#fff" stroke-width="1.6" stroke-linecap="round" fill="none" opacity=".7"/>';
@@ -590,7 +586,6 @@ function renderLives(n, max) {
 }
 
 // Pop-ups in the middle of the screen
-const CHEERS = { 50: 'Warming up!', 100: 'Nice!', 250: 'On fire!', 500: 'Unstoppable!', 750: 'Pro rider!', 1000: 'LEGEND!' };
 const TOAST_COLORS = [['#2f6bff', '#7a4dff'], ['#12c27e', '#0a9bd8'], ['#ff7a1a', '#ff3d6e'], ['#7a4dff', '#ff4fa3'], ['#0a9bd8', '#2f6bff']];
 let toastCount = 0;
 function showToast(big, small, cls = '') {
@@ -611,13 +606,14 @@ function checkProgress(d) {
   const m = previousMilestone(d);
   if (m > lastMilestone) {
     lastMilestone = m;
-    showToast(`${m} m`, CHEERS[m] || (m >= 5000 ? 'Mountain master!' : 'Keep going!'));
+    const C = list('cheers');
+    showToast(`${m} m`, C[m] || (m >= 5000 ? C.master : C.keep));
     sound.play('milestone');
   }
   const lvl = ride.level;
   if (lvl > lastLevel) {
     lastLevel = lvl;
-    showToast(`Level ${lvl}`, 'Faster!', 'level');
+    showToast(t('levelN', { n: lvl }), t('faster'), 'level');
     restartAnim(ui.levelBadge, 'bump');
     restartAnim(ui.flash, 'go');
     sound.play('level');
@@ -626,7 +622,7 @@ function checkProgress(d) {
   }
   if (!recordShown && runBest > 0 && d > runBest) {
     recordShown = true;
-    showToast('New record!', `beat ${runBest} m`, 'record');
+    showToast(t('newRecord'), t('beat', { n: runBest }), 'record');
     confetti(70);
     sound.play('record');
     pow('record', { y: 40, big: true, force: true });
@@ -650,8 +646,8 @@ function confetti(n = 120) {
   }
 }
 
-// [distance, class, name, title, tier, mark on the coin]
-const MEDALS = [[1200, 'diamond', 'Diamond', 'Legendary!', 4, '♦'], [600, 'gold', 'Gold', 'Amazing run!', 3, '1'], [300, 'silver', 'Silver', 'Great run!', 2, '2'], [100, 'bronze', 'Bronze', 'Nice run!', 1, '3']];
+// [distance, class, tier, mark on the coin]; the names come from i18n.js
+const MEDALS = [[1200, 'diamond', 4, '♦'], [600, 'gold', 3, '1'], [300, 'silver', 2, '2'], [100, 'bronze', 1, '3']];
 function countUp(el, to, ms = 900) {
   const t0 = performance.now();
   const step = now => {
@@ -697,7 +693,7 @@ function startRide() {
     names: { dad: nameOf('dad'), emmy: nameOf('emmy') },
     colors: RIDER_COLORS,
     onCountdown: n => {
-      ui.countdown.innerHTML = n == null ? '' : `<span>${n}</span>`;
+      ui.countdown.innerHTML = n == null ? '' : `<span>${n === 'Go!' ? t('go') : n}</span>`;
       ui.countdown.classList.toggle('go', n === 'Go!');
       if (n != null) { restartAnim(ui.countdown, 'pop'); sound.play(n === 'Go!' ? 'go' : 'count'); }
     },
@@ -709,13 +705,13 @@ function startRide() {
         if (data.count % 5 === 0) pow('gift', { x: 74, y: 40 });
         if (!giftRecordShown && runGiftBest > 0 && data.count > runGiftBest) {
           giftRecordShown = true;
-          showToast('Gift record!', `more than ${runGiftBest} gifts`, 'gift');
+          showToast(t('giftRecord'), t('moreThan', { n: runGiftBest }), 'gift');
           sound.play('record');
           ui.giftChip.classList.add('record');
         }
         if (data.count > runGiftBest) $('gift-best').textContent = data.count;
       }
-      if (type === 'shield') { showToast('Shield!', 'the bathtub saved you', 'shield'); restartAnim(ui.flash, 'go'); sound.play('shield'); pow('shield', { force: true }); }
+      if (type === 'shield') { showToast(t('shieldToast'), t('bathtubSaved'), 'shield'); restartAnim(ui.flash, 'go'); sound.play('shield'); pow('shield', { force: true }); }
       if (type === 'crash') {
         sound.play('crash');
         if (ride && ride.maxLives > 1) sound.play('heart');
@@ -737,19 +733,20 @@ function startRide() {
       localStorage.setItem(WALLET_KEY, String(wallet));
       const medal = MEDALS.find(([min]) => distance >= min);
       ui.medal.className = `medal ${medal ? medal[1] : 'none'}`;
-      ui.medalLabel.textContent = medal ? medal[2] : 'Oops!';
-      $('medal-mark').textContent = medal ? medal[5] : '💫';
-      ui.goTitle.textContent = medal ? medal[3] : 'Wipeout!';
+      const mName = medal ? list('medals')[medal[1]] : null;
+      ui.medalLabel.textContent = medal ? mName[0] : t('oops');
+      $('medal-mark').textContent = medal ? medal[3] : '💫';
+      ui.goTitle.textContent = medal ? mName[1] : t('wipeout');
       ui.goTitle.classList.toggle('good', !!medal);
       sound.stopRide();
       sound.music(null);
-      setTimeout(() => sound.play(medal ? 'medal' : 'wipeout', { tier: medal ? medal[4] : 0 }), 350);
+      setTimeout(() => sound.play(medal ? 'medal' : 'wipeout', { tier: medal ? medal[2] : 0 }), 350);
       const gb = $('go-gift-best');
-      gb.textContent = isGiftRecord ? '🎁 New gift record!' : giftBest[gKey] ? `Gift record: ${giftBest[gKey]}` : '';
+      gb.textContent = isGiftRecord ? `🎁 ${t('newGiftRecord')}` : giftBest[gKey] ? t('giftRecordGo', { n: giftBest[gKey] }) : '';
       gb.className = `go-best${isGiftRecord ? ' record gifts' : ''}`;
-      ui.goWhere.textContent = `${W.name} · ${[...new Set(ride.sleds.map(s => s.name))].join(' & ')}`;
+      ui.goWhere.textContent = `${worldText(W, 'name')} · ${[...new Set(ride.sleds.map(s => sledText(s, 'name')))].join(' & ')}`;
       countUp(ui.goDist, distance);
-      ui.goBest.textContent = isRecord ? '🏆 New record!' : `Best: ${best[key]} m`;
+      ui.goBest.textContent = isRecord ? t('newRecordGo') : t('bestGo', { n: best[key] });
       ui.goBest.classList.toggle('record', isRecord);
       ui.goSpeed.textContent = topSpeed;
       ui.goJumps.textContent = jumps;
@@ -764,7 +761,7 @@ function startRide() {
   // the sled(s) in the corner of the screen
   const ab = ride.sleds.map(s => s.ability).find(Boolean);
   document.querySelector('.sled-chip').innerHTML = ride.sleds.map(s => `<img src="${sledThumbs[s.id]}" alt="">`).join('')
-    + `<div><b>${[...new Set(ride.sleds.map(s => s.name))].join(' & ')}</b><small>${ab ? `${ABILITIES[ab].icon} ${ABILITIES[ab].label}` : `${W.emoji} ${W.name}`}</small></div>`;
+    + `<div><b>${[...new Set(ride.sleds.map(s => sledText(s, 'name')))].join(' & ')}</b><small>${ab ? `${ABILITIES[ab].icon} ${abilityLabel(ab, ABILITIES[ab])}` : `${W.emoji} ${worldText(W, 'name')}`}</small></div>`;
   resize();
 }
 
@@ -793,13 +790,30 @@ function showSoundButtons() {
 $('toggle-sfx').addEventListener('click', () => { sound.toggle('sfx'); sound.play('click'); showSoundButtons(); });
 $('toggle-music').addEventListener('click', () => { sound.toggle('music'); sound.play('click'); showSoundButtons(); if (!ride) sound.music('menu'); });
 showSoundButtons();
+// Language button: switches between Dutch and English and redraws all the text
+function showLanguage() {
+  applyStatic();
+  $('lang-code').textContent = lang.toUpperCase();
+  buildWorldTiles();
+  buildSledTiles();
+  setWorld(worldId);
+  setMode(mode);
+}
+$('toggle-lang').addEventListener('click', () => { sound.play('click'); setLang(lang === 'nl' ? 'en' : 'nl'); showLanguage(); });
+applyStatic();
+$('lang-code').textContent = lang.toUpperCase();
 sound.music('menu'); // starts after the first click or key press (browsers require that)
 const PRESSABLE = '.btn, #start, .mode, .tab, .world-tile, .sled-tile, .card, .for-chip, .round-btn';
 document.addEventListener('pointerover', e => {
   const el = e.target.closest?.(PRESSABLE);
   if (el && !el.contains(e.relatedTarget)) sound.play('hover');
 });
-document.addEventListener('click', e => { if (e.target.closest?.('.btn, #start')) sound.play('click'); });
+document.addEventListener('click', e => {
+  if (e.target.closest?.('.btn, #start')) sound.play('click');
+  // Let go of the keyboard focus, so Enter starts the ride instead of pressing this button again
+  const b = e.target.closest?.('button');
+  if (b) b.blur();
+});
 
 $('start').addEventListener('click', startRide);
 $('again').addEventListener('click', startRide);
@@ -873,7 +887,7 @@ function updateHud(dt) {
   ui.shield.hidden = ride.shields === 0;
   const patchOn = ride.onPatch;
   if (patchOn !== ui.patch.classList.contains('on')) {
-    ui.patch.textContent = ride.world.patchText;
+    ui.patch.textContent = worldText(ride.world, 'patchText');
     ui.patch.classList.toggle('on', patchOn);
   }
   if (ride.maxLives > 1) renderLives(ride.lives, ride.maxLives);
