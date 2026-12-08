@@ -1,10 +1,13 @@
 // The ride: an endless, winding Snowy Mountain track with small hills.
 // Modes: 'solo' (one rider), 'duo' (two sleds, one camera), 'together' (one big sled).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
+import {
+  buildSled, randomTree, trackTree, buildSnowman, buildRock, buildLog, buildCrates, buildFence,
+  buildIgloo, buildPenguin, buildKicker, buildRamp, buildIce, buildMarker, buildMound, buildCabin,
+  buildSideFence, buildMountains, buildClouds, buildDistanceSign, buildMilestoneArch,
+} from './props.js';
 
 // ---------------------------------------------------------------------
 //  Tuning: change these numbers to make the game easier or harder
@@ -67,13 +70,27 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 export function groundHeight(x, z) {
   const d = Math.max(0, -z);
   const u = Math.abs(x - trackCenter(z));
-  let h = 0.8 * Math.sin(d / 11 + Math.sin(x * 0.07)) * Math.sin(d / 27 + 0.6)
-        + 0.3 * Math.sin(d / 5.7 + x * 0.15);
+  let h = 1.25 * Math.sin(d / 11 + Math.sin(x * 0.07)) * Math.sin(d / 27 + 0.6)  // rolling hills
+        + 0.42 * Math.sin(d / 5.7 + x * 0.15)                                    // small bumps
+        + 1.1 * Math.sin(d / 47 + 0.4) * Math.sin(x / 13 + d / 90);              // big, slow humps
   h *= smooth(15, 70, d); // the start area is flat
   const bank = smooth(HALF_WIDTH - 0.5, HALF_WIDTH + 10, u);
   h += bank * (2.4 + 1.8 * Math.sin(x / 9 + d / 14) + 1.2 * Math.sin(d / 33 - x / 21));
   return h;
 }
+
+// Milestones: 50, 100, 250, 500, 750, 1000 m, then every 500 m.
+const FIXED_MILESTONES = [50, 100, 250, 500, 750, 1000];
+export function nextMilestone(d) {
+  for (const m of FIXED_MILESTONES) if (m > d) return m;
+  return Math.floor(d / 500) * 500 + 500;
+}
+export function previousMilestone(d) {
+  let prev = 0;
+  for (let m = nextMilestone(-1); m <= d; m = nextMilestone(m)) prev = m;
+  return prev;
+}
+const isMilestone = m => FIXED_MILESTONES.includes(m) || (m > 1000 && m % 500 === 0);
 
 // ---------------------------------------------------------------------
 //  Textures drawn in code
@@ -109,182 +126,34 @@ const pisteTex = () => canvasTexture(128, (g, s) => {
   }
 });
 
-// ---------------------------------------------------------------------
-//  Models
-// ---------------------------------------------------------------------
-function mesh(geo, mat, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x, y, z);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  return m;
+// A soft round dot, for snowflakes and snow spray
+const dotTex = () => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 32, 32);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+};
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+// Free the memory of one-off objects (signs, arches and ice are built new each time;
+// everything else is a copy that shares its shapes with a prototype)
+function disposeOwn(obj) {
+  obj.traverse(o => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    if (o.material.userData.own) { o.material.map?.dispose(); o.material.dispose(); }
+  });
 }
 
-// A classic wooden sled with red curled runners and a rope.
-function buildSled({ length: L, width: W }) {
-  const g = new THREE.Group();
-  const wood = toon(0xc98b4e);
-  const red = toon(0xd8312f);
-  const rope = toon(0xe7d3a8);
-  const plankW = W / 3 - 0.015;
-  for (let i = -1; i <= 1; i++) {
-    g.add(mesh(new RoundedBoxGeometry(plankW, 0.045, L, 3, 0.018), wood, i * (plankW + 0.015), 0.22, 0));
-  }
-  const bars = L > 2 ? [-L * 0.36, 0, L * 0.36] : [-L * 0.32, L * 0.32];
-  for (const z of bars) {
-    g.add(mesh(new RoundedBoxGeometry(W + 0.04, 0.04, 0.08, 2, 0.015), wood, 0, 0.185, z));
-  }
-  for (const s of [-1, 1]) {
-    const x = s * (W / 2 - 0.02);
-    const path = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(x, 0.04, L / 2 + 0.02),
-      new THREE.Vector3(x, 0.03, 0),
-      new THREE.Vector3(x, 0.035, -L / 2 + 0.05),
-      new THREE.Vector3(x, 0.12, -L / 2 - 0.1),
-      new THREE.Vector3(x, 0.26, -L / 2 - 0.08),
-      new THREE.Vector3(x, 0.27, -L / 2 + 0.06),
-    ]);
-    g.add(mesh(new THREE.TubeGeometry(path, 40, 0.025, 8, false), red));
-    for (const z of [...bars, 0]) {
-      g.add(mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8), red, x, 0.11, z));
-    }
-  }
-  const ropePath = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-W / 2 + 0.02, 0.27, -L / 2 + 0.04),
-    new THREE.Vector3(-W * 0.2, 0.33, -L / 2 + 0.3),
-    new THREE.Vector3(W * 0.2, 0.33, -L / 2 + 0.3),
-    new THREE.Vector3(W / 2 - 0.02, 0.27, -L / 2 + 0.04),
-  ]);
-  g.add(mesh(new THREE.TubeGeometry(ropePath, 30, 0.012, 6, false), rope));
-  g.userData.deckTop = 0.245;
-  return g;
-}
-
-// Pine tree built from merged shapes (fewer pieces = faster to draw)
-function buildTreePrototype() {
-  const trunk = new THREE.CylinderGeometry(0.12, 0.16, 0.9, 8).translate(0, 0.15, 0);
-  const leaves = [], caps = [];
-  for (let i = 0; i < 3; i++) {
-    const r = 1.0 - i * 0.25, h = 1.2 - i * 0.2, y = 0.8 + i * 0.6;
-    leaves.push(new THREE.ConeGeometry(r, h, 8).translate(0, y, 0));
-    caps.push(new THREE.ConeGeometry(r * 0.55, h * 0.45, 8).translate(0, y + h * 0.3, 0));
-  }
-  const g = new THREE.Group();
-  g.add(mesh(trunk, toon(0x7a5232)));
-  g.add(mesh(mergeGeometries(leaves), toon(0x2e8a5c, { outlineColor: 0x14402a })));
-  g.add(mesh(mergeGeometries(caps), toon(0xeef4fc, { outlineColor: 0x9db4d6, thickness: 0.003 })));
-  return g;
-}
-
-function buildSnowman() {
-  const g = new THREE.Group();
-  const snow = toon(0xf7fbff, { outlineColor: 0x7f97bd });
-  const coal = toon(0x222226);
-  g.add(mesh(new THREE.SphereGeometry(0.55, 24, 18), snow, 0, 0.48, 0));
-  g.add(mesh(new THREE.SphereGeometry(0.4, 24, 18), snow, 0, 1.12, 0));
-  g.add(mesh(new THREE.SphereGeometry(0.28, 24, 18), snow, 0, 1.6, 0));
-  const carrot = mesh(new THREE.ConeGeometry(0.05, 0.28, 12), toon(0xff8a1f), 0, 1.6, 0.36);
-  carrot.rotation.x = Math.PI / 2;
-  g.add(carrot);
-  for (const s of [-1, 1]) {
-    g.add(mesh(new THREE.SphereGeometry(0.035, 10, 8), coal, s * 0.1, 1.68, 0.24));
-    const stick = mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.6, 6), toon(0x6b4423), s * 0.55, 1.25, 0);
-    stick.rotation.z = s * -1.0;
-    g.add(stick);
-  }
-  for (const y of [1.0, 1.15, 1.3]) g.add(mesh(new THREE.SphereGeometry(0.03, 10, 8), coal, 0, y, 0.39 - Math.abs(y - 1.12) * 0.4));
-  const scarf = mesh(new THREE.TorusGeometry(0.26, 0.06, 10, 24), toon(0xe23b3b), 0, 1.4, 0);
-  scarf.rotation.x = Math.PI / 2;
-  g.add(scarf);
-  return g;
-}
-
-function buildRock() {
-  const g = new THREE.Group();
-  const rock = mesh(new THREE.IcosahedronGeometry(0.6, 0), toon(0x8a93a3, { outlineColor: 0x2c3340 }), 0, 0.22, 0);
-  rock.scale.set(1.25, 0.65, 1);
-  g.add(rock);
-  const cap = mesh(new THREE.SphereGeometry(0.42, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.4), toon(0xf4f9ff, { outlineColor: 0x9db4d6 }), 0, 0.2, 0);
-  cap.scale.set(1.2, 0.8, 0.95);
-  g.add(cap);
-  return g;
-}
-
-function buildLog() {
-  const g = new THREE.Group();
-  const log = mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.6, 16), toon(0x8a5a33), 0, 0.22, 0);
-  log.rotation.z = Math.PI / 2;
-  g.add(log);
-  for (const s of [-1, 1]) {
-    const end = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 16), toon(0xd9b07a, { outline: false }), s * 1.305, 0.22, 0);
-    end.rotation.z = Math.PI / 2;
-    g.add(end);
-  }
-  g.add(mesh(new RoundedBoxGeometry(2.2, 0.08, 0.26, 2, 0.035), toon(0xf4f9ff, { outlineColor: 0x9db4d6 }), 0, 0.44, 0));
-  return g;
-}
-
-function buildRamp() {
-  // A wedge that rises toward the front (-z)
-  const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(3, 0), new THREE.Vector2(3, 0.8)]);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 2.4, bevelEnabled: false });
-  geo.rotateY(Math.PI / 2);
-  geo.translate(-1.2, -0.15, 1.5); // sink it a little so it sits nicely on small bumps
-  const g = new THREE.Group();
-  g.add(mesh(geo, toon(0x8fd0ff, { outlineColor: 0x2a6aa8 })));
-  for (const s of [-1, 1]) { // little flags on the corners
-    g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6), toon(0xffffff), s * 1.3, 1.15, -1.5));
-    g.add(mesh(new THREE.BoxGeometry(0.02, 0.22, 0.32), toon(0xff5a5a), s * 1.3, 1.53, -1.34));
-  }
-  return g;
-}
-
-// Ice patch: a flat oval that follows the bumps of the snow underneath it
-const iceMat = toon(0xa6e2ff, { opacity: 0.85, emissive: 0x1a3a50 });
-function buildIce(x0, z0) {
-  const geo = new THREE.RingGeometry(0.001, 1, 28, 5);
-  geo.rotateX(-Math.PI / 2);
-  geo.scale(2.2, 1, 3.4);
-  const pos = geo.attributes.position;
-  const h0 = groundHeight(x0, z0);
-  for (let i = 0; i < pos.count; i++) {
-    pos.setY(i, groundHeight(x0 + pos.getX(i), z0 + pos.getZ(i)) - h0 + 0.05);
-  }
-  geo.computeVertexNormals();
-  const m = mesh(geo, iceMat);
-  m.castShadow = false;
-  const g = new THREE.Group();
-  g.add(m);
-  return g;
-}
-
-function buildMarker() {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.2, 8), toon(0xff7a1a), 0, 0.6, 0));
-  g.add(mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.18, 8), toon(0x222226), 0, 0.85, 0));
-  return g;
-}
-
-// Big soft mountains on the horizon (not affected by fog, so they stay visible)
-function buildMountains() {
-  const g = new THREE.Group();
-  const rock = toon(0x9fb9dc, { outline: false }).clone();
-  const snow = toon(0xf2f7ff, { outline: false }).clone();
-  rock.fog = false; snow.fog = false;
-  for (let i = 0; i < 22; i++) {
-    const a = (i / 22) * Math.PI * 2 + Math.random() * 0.2;
-    const r = 230 + Math.random() * 60;
-    const h = 60 + Math.random() * 70, w = 55 + Math.random() * 45;
-    const m = new THREE.Mesh(new THREE.ConeGeometry(w, h, 7), rock);
-    m.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
-    m.rotation.y = Math.random() * Math.PI;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(w * 0.42, h * 0.42, 7), snow);
-    cap.position.set(0, h * 0.29 + 0.5, 0);
-    m.add(cap);
-    g.add(m);
-  }
-  return g;
-}
 
 // ---------------------------------------------------------------------
 //  Put a character in a sitting pose on the sled
@@ -345,6 +214,8 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
 
   const mountains = buildMountains();
   scene.add(mountains);
+  const clouds = buildClouds();
+  scene.add(clouds);
 
   // Everything on the mountain lives in a tilted group, so "forward" is downhill.
   const world = new THREE.Group();
@@ -354,7 +225,12 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
   // ---------- ground with hills (moves along with the riders in steps) ----------
   const GROUND = 240, GSEG = 120;
   const groundGeo = new THREE.PlaneGeometry(GROUND, GROUND, GSEG, GSEG);
-  const ground = new THREE.Mesh(groundGeo, toon(0xc4d4ea, { outline: false, map: snowTex() }));
+  // Vertex colors shade the snow: dips are a little bluer, hilltops whiter (gives depth)
+  groundGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(groundGeo.attributes.position.count * 3), 3));
+  const groundMat = toon(0xffffff, { outline: false, map: snowTex() }).clone();
+  groundMat.vertexColors = true;
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  const lowSnow = new THREE.Color(0xa9bddc), highSnow = new THREE.Color(0xe2ebf8), tmpColor = new THREE.Color();
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   world.add(ground);
@@ -368,9 +244,13 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
     const pos = groundGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       // plane is rotated: its local y points along -z of the world
-      pos.setZ(i, groundHeight(gx + pos.getX(i), gz - pos.getY(i)) - 0.03);
+      const h = groundHeight(gx + pos.getX(i), gz - pos.getY(i));
+      pos.setZ(i, h - 0.03);
+      tmpColor.lerpColors(lowSnow, highSnow, Math.min(1, Math.max(0, (h + 1.2) / 5)));
+      groundGeo.attributes.color.setXYZ(i, tmpColor.r, tmpColor.g, tmpColor.b);
     }
     pos.needsUpdate = true;
+    groundGeo.attributes.color.needsUpdate = true;
     groundGeo.computeVertexNormals();
     groundGeo.computeBoundingSphere();
   }
@@ -417,74 +297,140 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
     pisteGeo.computeVertexNormals();
   }
 
-  // Prototypes we copy for obstacles and scenery
+  // Prototypes: each model is built once and then copied (copies share their shapes, which is fast)
   const proto = {
-    tree: buildTreePrototype(),
-    snowman: buildSnowman(),
-    rock: buildRock(),
-    log: buildLog(),
+    snowman: [0, 1, 2].map(v => buildSnowman(v)),
+    rock: Array.from({ length: 6 }, () => buildRock()),
+    log: [buildLog(false), buildLog(true)],
+    crates: [buildCrates(1), buildCrates(2)],
+    fence: buildFence(),
+    igloo: buildIgloo(),
+    penguin: buildPenguin(),
+    kicker: buildKicker(),
     ramp: buildRamp(),
     marker: buildMarker(),
+    mound: buildMound(),
+    cabin: buildCabin(),
+    sideFence: buildSideFence(),
   };
+  // Which way the track points at z (so signs and arches stand straight across it)
+  const trackYaw = z => -Math.atan(trackCenter(z - 1) - trackCenter(z));
 
-  // ---------- scenery along the edges (trees + piste markers) ----------
+  // ---------- scenery beside the track ----------
   const decor = [];
   let nextDecorZ = 20;
+  const fenceRun = { '-1': 0, '1': 0 }; // how many fence pieces are still to come on each side
+  function addDecor(obj, x, z, sink = 0) {
+    obj.position.set(x, groundHeight(x, z) - sink, z);
+    world.add(obj);
+    decor.push(obj);
+    return obj;
+  }
   function spawnDecor(z) {
     const cx = trackCenter(z);
+    const yaw = trackYaw(z);
     for (const s of [-1, 1]) {
+      // trees: one or two rows, all kinds mixed
       const rows = Math.random() < 0.6 ? 2 : 1;
       for (let r = 0; r < rows; r++) {
-        const t = proto.tree.clone();
-        const off = HALF_WIDTH + 2.2 + r * (3 + Math.random() * 6) + Math.random() * 1.5;
-        const x = cx + s * off, tz = z + Math.random() * 2;
-        t.position.set(x, groundHeight(x, tz), tz);
-        t.scale.setScalar(1 + Math.random() * 1.2);
+        const off = HALF_WIDTH + 2.4 + r * rand(3, 9) + rand(0, 1.5);
+        const t = addDecor(randomTree(), cx + s * off, z + rand(0, 2));
+        t.scale.setScalar(rand(1, 2.2));
         t.rotation.y = Math.random() * Math.PI;
-        world.add(t);
-        decor.push(t);
+      }
+      // a wooden fence along the edge, for a few pieces in a row
+      if (fenceRun[s] === 0 && Math.random() < 0.035) fenceRun[s] = 3 + Math.floor(Math.random() * 4);
+      if (fenceRun[s] > 0) {
+        fenceRun[s]--;
+        const f = addDecor(proto.sideFence.clone(), cx + s * (HALF_WIDTH + 1.3), z, 0.05);
+        f.rotation.y = Math.PI / 2 + yaw;
+      } else if (Math.random() < 0.3) {
+        // soft snow mounds
+        const m = addDecor(proto.mound.clone(), cx + s * (HALF_WIDTH + rand(1.6, 4)), z + rand(0, 3));
+        m.scale.set(rand(0.7, 1.4), rand(0.6, 1.3), rand(0.7, 1.4));
+      }
+      // now and then a cosy cabin a bit further away, facing the track
+      if (Math.random() < 0.022) {
+        const c = addDecor(proto.cabin.clone(), cx + s * (HALF_WIDTH + rand(12, 17)), z, 0.35);
+        c.rotation.y = -s * Math.PI / 2 + rand(-0.3, 0.3);
+      }
+      // and a penguin watching you go by
+      if (Math.random() < 0.025) {
+        const p = addDecor(proto.penguin.clone(), cx + s * (HALF_WIDTH + rand(1.8, 3.5)), z);
+        p.rotation.y = -s * Math.PI / 2 + rand(-0.5, 0.5);
       }
     }
     if (Math.round(z) % 12 === 0 || Math.random() < 0.15) {
-      for (const s of [-1, 1]) {
-        const m = proto.marker.clone();
-        const x = cx + s * (HALF_WIDTH + 0.5);
-        m.position.set(x, groundHeight(x, z), z);
-        world.add(m);
-        decor.push(m);
-      }
+      for (const s of [-1, 1]) addDecor(proto.marker.clone(), cx + s * (HALF_WIDTH + 0.5), z);
+    }
+  }
+
+  // ---------- distance signs (every 50 m) and milestone arches ----------
+  let nextSignM = 50;
+  function spawnSign(m) {
+    const z = -m, cx = trackCenter(z), yaw = trackYaw(z);
+    if (isMilestone(m)) {
+      const arch = buildMilestoneArch(m, HALF_WIDTH * 2 + 1.6);
+      arch.userData.own = true;
+      arch.rotation.y = yaw;
+      addDecor(arch, cx, z, 0.1);
+    } else {
+      const sign = buildDistanceSign(m);
+      sign.userData.own = true;
+      sign.rotation.y = yaw;
+      addDecor(sign, cx + HALF_WIDTH + 1.1, z);
     }
   }
 
   // ---------- obstacles ----------
+  // r = round (radius), hw/hd = box (half width / half depth), h = how high (99: can't jump over)
   const obstacles = [];
   let nextObstacleZ = -START_CLEAR;
-  const TYPES = {
-    tree:    { r: 0.65, h: 99 },
-    snowman: { r: 0.55, h: 99 },
-    rock:    { r: 0.62, h: 0.5 },
-    log:     { hw: 1.3, hd: 0.25, h: 0.48 },
-    ramp:    { hw: 1.2, hd: 1.5, ramp: true },
-    ice:     { hw: 2.2, hd: 3.4, ice: true },
-  };
+  const WIDE = new Set(['log', 'fence', 'igloo', 'penguin']); // at most one of these per row
   function pickType(d) {
     const weights = [
-      ['tree', 0.22], ['snowman', 0.24], ['rock', 0.2],
-      ['log', d > 150 ? 0.12 : 0], ['ramp', 0.1], ['ice', d > 100 ? 0.12 : 0],
+      ['tree', 0.2], ['snowman', 0.2], ['rock', 0.18],
+      ['kicker', d > 40 ? 0.07 : 0], ['ramp', 0.08],
+      ['ice', d > 100 ? 0.1 : 0], ['crates', d > 120 ? 0.1 : 0], ['log', d > 150 ? 0.1 : 0],
+      ['penguin', d > 200 ? 0.08 : 0], ['igloo', d > 300 ? 0.06 : 0], ['fence', d > 400 ? 0.08 : 0],
     ];
     const total = weights.reduce((a, [, w]) => a + w, 0);
     let r = Math.random() * total;
     for (const [type, w] of weights) { if ((r -= w) < 0) return type; }
     return 'rock';
   }
-  function spawnObstacle(z, x, type) {
-    const o = { type, x, z, ...TYPES[type], mesh: type === 'ice' ? buildIce(x, z) : proto[type].clone() };
-    o.mesh.position.set(x, groundHeight(x, z), z);
-    if (type === 'tree') o.mesh.scale.setScalar(1.1 + Math.random() * 0.5);
-    if (type === 'rock') o.mesh.rotation.y = Math.random() * Math.PI;
-    world.add(o.mesh);
-    obstacles.push(o);
+  // Make one obstacle: its model plus its collision shape
+  function makeObstacle(type, d) {
+    switch (type) {
+      case 'tree': { const m = trackTree(); m.scale.setScalar(rand(1.1, 1.6)); m.rotation.y = Math.random() * 6; return { mesh: m, r: 0.65, h: 99 }; }
+      case 'snowman': { const m = pick(proto.snowman).clone(); m.rotation.y = rand(-0.4, 0.4); return { mesh: m, r: 0.55, h: 99 }; }
+      case 'rock': {
+        const p = pick(proto.rock), m = p.clone();
+        m.rotation.y = Math.random() * Math.PI;
+        return p.children.length > 2 ? { mesh: m, r: 0.9, h: 0.55 } : { mesh: m, r: 0.62, h: 0.5 };
+      }
+      case 'log': {
+        const double = d > 600 && Math.random() < 0.35; // a stack: needs a big jump
+        return { mesh: proto.log[double ? 1 : 0].clone(), hw: 1.3, hd: double ? 0.48 : 0.25, h: double ? 0.85 : 0.48 };
+      }
+      case 'crates': {
+        const two = d > 500 && Math.random() < 0.3; // two stacked: go around
+        const m = proto.crates[two ? 1 : 0].clone();
+        m.rotation.y = rand(-0.3, 0.3);
+        return { mesh: m, hw: 0.36, hd: 0.36, h: two ? 1.25 : 0.62 };
+      }
+      case 'fence': return { mesh: proto.fence.clone(), hw: 1.3, hd: 0.12, h: 0.5 };
+      case 'igloo': return { mesh: proto.igloo.clone(), r: 1.35, h: 99 };
+      case 'penguin': {
+        const amp = rand(1.2, 2.2);
+        return { mesh: proto.penguin.clone(), r: 0.45, h: 99, penguin: true, amp, freq: rand(0.7, 1.3), phase: Math.random() * 6 };
+      }
+      case 'kicker': return { mesh: proto.kicker.clone(), hw: 1.2, hd: 1.0, launch: speed => 4.5 + speed * 0.05 };
+      case 'ramp': return { mesh: proto.ramp.clone(), hw: 1.2, hd: 1.5, launch: speed => 7 + speed * 0.08 };
+      case 'ice': return { hw: 2.2, hd: 3.4, ice: true };
+    }
   }
+  const halfSize = o => (o.hw ?? o.r) + (o.amp || 0);
 
   // Difficulty grows very slowly: rows come closer together, and later
   // rows hold 2 and then 3 obstacles. There is always a way through.
@@ -497,23 +443,31 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
   }
   function spawnRow(z) {
     const d = -z;
+    // keep the milestone arches clear
+    if (Math.abs(d - previousMilestone(d + 6)) < 6) return;
     const cx = trackCenter(z);
     const count = rowCount(d);
     const used = [];
-    let hasLog = false;
+    let hasWide = false;
     for (let i = 0; i < count; i++) {
       let type = pickType(d);
-      if (type === 'log' && (hasLog || count > 1)) type = 'rock';
-      if (type === 'log') hasLog = true;
-      const margin = (TYPES[type].hw ?? TYPES[type].r) + 0.4;
+      if (WIDE.has(type) && (hasWide || count > 2)) type = 'rock';
+      if (WIDE.has(type)) hasWide = true;
+      const o = makeObstacle(type, d);
+      const half = halfSize(o);
       let x, ok = false;
-      for (let tries = 0; tries < 10 && !ok; tries++) {
-        x = cx + (Math.random() * 2 - 1) * (HALF_WIDTH - margin);
-        ok = used.every(u => Math.abs(u - x) > 3.8);
+      for (let tries = 0; tries < 12 && !ok; tries++) {
+        x = cx + (Math.random() * 2 - 1) * (HALF_WIDTH - half - 0.4);
+        ok = used.every(u => Math.abs(u.x - x) > Math.max(3.8, u.half + half + 1.9));
       }
       if (!ok) continue;
-      used.push(x);
-      spawnObstacle(z + (Math.random() - 0.5) * 2, x, type);
+      used.push({ x, half });
+      const oz = z + (Math.random() - 0.5) * 2;
+      Object.assign(o, { type, x, z: oz, x0: x });
+      if (o.ice) { o.mesh = buildIce(x, oz, groundHeight); o.mesh.userData.own = true; }
+      o.mesh.position.set(x, groundHeight(x, oz), oz);
+      world.add(o.mesh);
+      obstacles.push(o);
     }
   }
 
@@ -524,11 +478,34 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
   const sprayLife = new Float32Array(SPRAY);
   const sprayGeo = new THREE.BufferGeometry();
   sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
-  const spray = new THREE.Points(sprayGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.12, transparent: true, opacity: 0.9 }));
+  const dot = dotTex();
+  const spray = new THREE.Points(sprayGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.16, map: dot, transparent: true, opacity: 0.95, depthWrite: false }));
   spray.material.userData.outlineParameters = { visible: false };
   spray.frustumCulled = false;
   world.add(spray);
   let sprayNext = 0;
+
+  // ---------- light snowfall around the camera ----------
+  const FLAKES = 450, BOX = { x: 44, y: 22, z: 50 };
+  const flakePos = new Float32Array(FLAKES * 3);
+  for (let i = 0; i < FLAKES; i++) flakePos.set([rand(-1, 1) * BOX.x / 2, rand(-1, 1) * BOX.y / 2, rand(-1, 1) * BOX.z / 2], i * 3);
+  const flakeGeo = new THREE.BufferGeometry();
+  flakeGeo.setAttribute('position', new THREE.BufferAttribute(flakePos, 3));
+  const snowfall = new THREE.Points(flakeGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.13, map: dot, transparent: true, opacity: 0.85, depthWrite: false }));
+  snowfall.material.userData.outlineParameters = { visible: false };
+  snowfall.frustumCulled = false;
+  scene.add(snowfall);
+  function updateSnowfall(dt) {
+    const c = camera.position;
+    const wrap = (v, cv, size) => { const r = v - cv; return r < -size / 2 ? v + size : r > size / 2 ? v - size : v; };
+    for (let i = 0; i < FLAKES; i++) {
+      const k = i * 3;
+      flakePos[k] = wrap(flakePos[k] + Math.sin(time * 0.7 + i) * 0.4 * dt, c.x, BOX.x);
+      flakePos[k + 1] = wrap(flakePos[k + 1] - (1.2 + (i % 5) * 0.25) * dt, c.y, BOX.y);
+      flakePos[k + 2] = wrap(flakePos[k + 2], c.z - 10, BOX.z);
+    }
+    flakeGeo.attributes.position.needsUpdate = true;
+  }
   function emitSpray(pl, n, strength) {
     for (let i = 0; i < n; i++) {
       const k = sprayNext; sprayNext = (sprayNext + 1) % SPRAY;
@@ -645,11 +622,20 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
       spawnRow(nextObstacleZ);
       nextObstacleZ -= rowGap(Math.max(d, -nextObstacleZ));
     }
+    while (-nextSignM > frontZ - 140) { spawnSign(nextSignM); nextSignM += 50; }
     for (let i = decor.length - 1; i >= 0; i--) {
-      if (decor[i].position.z > backZ + 25) { world.remove(decor[i]); decor.splice(i, 1); }
+      if (decor[i].position.z > backZ + 25) {
+        world.remove(decor[i]);
+        if (decor[i].userData.own) disposeOwn(decor[i]);
+        decor.splice(i, 1);
+      }
     }
     for (let i = obstacles.length - 1; i >= 0; i--) {
-      if (obstacles[i].z > backZ + 25) { world.remove(obstacles[i].mesh); obstacles.splice(i, 1); }
+      if (obstacles[i].z > backZ + 25) {
+        world.remove(obstacles[i].mesh);
+        if (obstacles[i].mesh.userData.own) disposeOwn(obstacles[i].mesh);
+        obstacles.splice(i, 1);
+      }
     }
   }
 
@@ -721,14 +707,14 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
       const dz = o.z - pl.z;
       if (Math.abs(dz) > 4) continue;
       const dx = o.x - pl.x;
-      if (o.ramp) {
+      if (o.launch) { // ramp or snow kicker
         if (!pl.airborne && Math.abs(dx) < o.hw && Math.abs(dz) < o.hd) {
-          pl.vy = 7 + pl.speed * 0.08; pl.airborne = true; pl.alt += 0.05;
+          pl.vy = o.launch(pl.speed); pl.airborne = true; pl.alt += 0.05;
           emitSpray(pl, 20, 1.5);
         }
       } else if (o.ice) {
         // handled above
-      } else if (o.hw) { // log: a long box across the track
+      } else if (o.hw) { // log, fence, crates: a box
         if (Math.abs(dx) < o.hw + 0.3 && Math.abs(dz) < o.hd + c.sled.length * 0.4 && pl.y < o.h) crash(pl);
       } else if (Math.hypot(dx, dz) < o.r + 0.38 && pl.y < o.h) {
         crash(pl);
@@ -910,6 +896,7 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
     updatePiste(fz, bz);
 
     for (const pl of players) animatePlayer(pl, dt);
+    animateObstacles(dt);
 
     // Snow spray particles
     for (let i = 0; i < SPRAY; i++) {
@@ -924,6 +911,28 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
     sprayGeo.attributes.position.needsUpdate = true;
 
     placeCamera(dt);
+    updateSnowfall(dt);
+    clouds.position.set(camera.position.x, camera.position.y - 60, camera.position.z);
+    for (const c of clouds.children) c.rotation.y += dt * 0.01 * c.userData.speed;
+    clouds.rotation.y += dt * 0.004;
+  }
+
+  // Penguins waddle from side to side across the track
+  function animateObstacles(dt) {
+    for (const o of obstacles) {
+      if (!o.penguin) continue;
+      const t = time * o.freq + o.phase;
+      o.x = o.x0 + Math.sin(t) * o.amp;
+      const goingRight = Math.cos(t) > 0;
+      o.mesh.position.set(o.x, groundHeight(o.x, o.z), o.z);
+      const face = goingRight ? Math.PI / 2 : -Math.PI / 2;
+      o.mesh.rotation.y += (face - o.mesh.rotation.y) * Math.min(1, dt * 6);
+      const body = o.mesh.getObjectByName('body');
+      body.rotation.z = Math.sin(time * 11 + o.phase) * 0.16;
+      body.position.y = Math.abs(Math.sin(time * 11 + o.phase)) * 0.05;
+      o.mesh.getObjectByName('flipperL').rotation.z = -0.3 - Math.abs(Math.sin(time * 11)) * 0.5;
+      o.mesh.getObjectByName('flipperR').rotation.z = 0.3 + Math.abs(Math.sin(time * 11)) * 0.5;
+    }
   }
 
   // First frame: build the world and place the camera
@@ -953,6 +962,8 @@ export function createRide({ mode = 'solo', riderId = 'dad', onGameOver, onCount
       });
     },
     dispose() {
+      for (const o of decor) if (o.userData.own) disposeOwn(o);
+      for (const o of obstacles) if (o.mesh.userData.own) disposeOwn(o.mesh);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);

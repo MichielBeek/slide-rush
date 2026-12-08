@@ -4,7 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
-import { createRide } from './ride.js';
+import { createRide, nextMilestone, previousMilestone } from './ride.js';
+import { createNameplate, PLATE_FONT } from './nameplate.js';
 
 // ---------- renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -36,10 +37,10 @@ scene.background = (() => {
 scene.fog = new THREE.Fog(0xd6eeff, 14, 48);
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
-camera.position.set(0.3, 1.45, 5.6);
+camera.position.set(0.3, 1.6, 6.3);
 
 const controls = new OrbitControls(camera, canvas);
-controls.target.set(0, 0.62, 0);
+controls.target.set(0, 0.78, 0);
 controls.enableDamping = true;
 controls.enablePan = false;
 controls.minDistance = 2;
@@ -137,6 +138,41 @@ emmy.rotation.y = -0.2;
 scene.add(dad, emmy);
 const characters = { dad, emmy };
 
+// Spinning 3D nameplates above their heads
+const RIDER_COLORS = { dad: '#2f6bff', emmy: '#ff4fa3' };
+const plates = {};
+for (const id of ['dad', 'emmy']) {
+  plates[id] = createNameplate(RIDER_COLORS[id]);
+  scene.add(plates[id].group);
+}
+
+// A glowing, pulsing ring under each rider who is going to ride
+const glowTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 20, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.62, 'rgba(255,255,255,0.15)');
+  grad.addColorStop(0.8, 'rgba(255,255,255,1)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+})();
+const rings = {};
+for (const id of ['dad', 'emmy']) {
+  const mat = new THREE.MeshBasicMaterial({ map: glowTex, color: RIDER_COLORS[id], transparent: true, depthWrite: false });
+  mat.userData.outlineParameters = { visible: false };
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), mat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(characters[id].position.x, 0.125, characters[id].position.z);
+  scene.add(ring);
+  rings[id] = ring;
+}
+
 // ---------- names (editable, remembered in the browser) ----------
 const NAMES_KEY = 'slideRush.names';
 const defaultNames = { dad: 'Papa', emmy: 'Emmy' };
@@ -150,11 +186,13 @@ for (const id of ['dad', 'emmy']) {
   const tag = document.createElement('div');
   tag.className = `tag ${id}`;
   tagsLayer.appendChild(tag);
+  tag.hidden = true; // in the menu the 3D nameplates are used instead
   tags[id] = tag;
 }
 
 function showName(id) {
   tags[id].textContent = nameOf(id);
+  plates[id].setName(nameOf(id));
   const card = document.querySelector(`.card[data-character="${id}"]`);
   card.querySelector('.avatar').textContent = nameOf(id).charAt(0).toUpperCase();
 }
@@ -182,6 +220,28 @@ document.querySelectorAll('.card').forEach(card => {
     if (e.target !== input) actions[id] = 1.6; // wave hello
   });
 });
+
+// Redraw the nameplates once the display font has loaded
+document.fonts?.load(PLATE_FONT).then(() => { plates.dad.setName(nameOf('dad')); plates.emmy.setName(nameOf('emmy')); });
+
+// Cards tilt toward the mouse, with a shine that follows it
+document.querySelectorAll('.card').forEach(card => {
+  card.addEventListener('pointermove', e => {
+    const r = card.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+    card.style.setProperty('--ry', `${(px - 0.5) * 10}deg`);
+    card.style.setProperty('--rx', `${(0.5 - py) * 10}deg`);
+    card.style.setProperty('--mx', `${px * 100}%`);
+    card.style.setProperty('--my', `${py * 100}%`);
+  });
+  card.addEventListener('pointerleave', () => { card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg'); });
+});
+
+// ---------- best distances (per solo rider, and per team mode) ----------
+const BEST_KEY = 'slideRush.best';
+let best = {};
+try { best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}'); } catch { best = {}; }
+const bestKey = () => (mode === 'solo' ? selectedRider : mode);
 
 // ---------- game modes ----------
 const K = k => `<kbd>${k}</kbd>`;
@@ -224,6 +284,8 @@ function refreshCards() {
     c.classList.toggle('selected', mode !== 'solo' || id === selectedRider);
     c.querySelector('.keys').innerHTML = MODES[mode].keys[id];
     c.querySelector('.badge').textContent = mode === 'solo' ? (id === selectedRider ? 'Riding' : 'Tap to ride') : (id === 'dad' ? 'Player 1' : 'Player 2');
+    const b = mode === 'solo' ? best[id] : best[mode];
+    c.querySelector('.card-best').innerHTML = b ? `🏆 Best ${mode === 'solo' ? '' : 'together '}<b>${b} m</b>` : '';
   });
 }
 const modeIndicator = document.querySelector('.mode-indicator');
@@ -245,16 +307,13 @@ document.querySelectorAll('.mode').forEach(btn => btn.addEventListener('click', 
 setMode('solo');
 document.fonts?.ready.then(moveIndicator);
 
-// ---------- best distances (per solo rider, and per team mode) ----------
-const BEST_KEY = 'slideRush.best';
-let best = {};
-try { best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}'); } catch { best = {}; }
-const bestKey = () => (mode === 'solo' ? selectedRider : mode);
 
 // ---------- switching between menu and ride ----------
 const $ = id => document.getElementById(id);
 const ui = {
-  dist: $('dist'), speed: $('speed'), speedFill: $('speedfill'), best: $('best'), lives: $('lives'),
+  dist: $('dist'), speed: $('speed'), gauge: document.querySelector('.gauge'), gaugeArc: $('gauge-arc'),
+  next: $('next'), nextFill: $('nextfill'), speedLines: $('speedlines'), toasts: $('toasts'), confetti: $('confetti'),
+  best: $('best'), lives: $('lives'),
   countdown: $('countdown'), pause: $('pause'), hint: $('ride-hint'),
   gameover: $('gameover'), goDist: $('go-dist'), goBest: $('go-best'), goSpeed: $('go-speed'), goJumps: $('go-jumps'),
 };
@@ -262,6 +321,54 @@ let ride = null;
 let paused = false;
 let shownLives = -1;
 let hintTimer = 0;
+let lastMilestone = 0;   // the last milestone a pop-up was shown for
+let recordShown = false; // "New record!" pop-up shown this run
+let runBest = 0;         // the record before this run started
+
+// Pop-ups when you pass a milestone
+const CHEERS = { 50: 'Warming up!', 100: 'Nice!', 250: 'On fire!', 500: 'Unstoppable!', 750: 'Snow pro!', 1000: 'LEGEND!' };
+const TOAST_COLORS = [['#2f6bff', '#7a4dff'], ['#12c27e', '#0a9bd8'], ['#ff7a1a', '#ff3d6e'], ['#7a4dff', '#ff4fa3'], ['#0a9bd8', '#2f6bff']];
+let toastCount = 0;
+function showToast(big, small, cls = '') {
+  const t = document.createElement('div');
+  t.className = `toast ${cls}`;
+  if (!cls) {
+    const [a, b] = TOAST_COLORS[toastCount++ % TOAST_COLORS.length];
+    t.style.setProperty('--t1', a); t.style.setProperty('--t2', b);
+  }
+  t.innerHTML = `<small>${small}</small><b>${big}</b>`;
+  ui.toasts.appendChild(t);
+  setTimeout(() => t.remove(), 2700);
+}
+function checkMilestones(d) {
+  const m = previousMilestone(d);
+  if (m > lastMilestone) {
+    lastMilestone = m;
+    showToast(`${m} m`, CHEERS[m] || (m >= 5000 ? 'Mountain master!' : 'Keep going!'));
+  }
+  if (!recordShown && runBest > 0 && d > runBest) {
+    recordShown = true;
+    showToast('New record!', `beat ${runBest} m`, 'record');
+    confetti(70);
+  }
+}
+
+// Colorful paper bits falling down
+function confetti(n = 120) {
+  const colors = ['#2f6bff', '#ff4fa3', '#ffb020', '#12c27e', '#7a4dff', '#45b3ff'];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i');
+    p.style.left = `${Math.random() * 100}vw`;
+    p.style.background = colors[i % colors.length];
+    p.style.setProperty('--dx', `${(Math.random() - 0.5) * 240}px`);
+    p.style.setProperty('--rot', `${(Math.random() - 0.5) * 1440}deg`);
+    p.style.setProperty('--dur', `${2 + Math.random() * 1.8}s`);
+    p.style.animationDelay = `${Math.random() * 0.6}s`;
+    p.style.width = `${6 + Math.random() * 8}px`;
+    ui.confetti.appendChild(p);
+    setTimeout(() => p.remove(), 4600);
+  }
+}
 
 function setPaused(v) {
   paused = v;
@@ -283,7 +390,10 @@ function rideHint() {
 function renderLives(n, max) {
   if (n === shownLives) return;
   shownLives = n;
-  ui.lives.innerHTML = Array.from({ length: max }, (_, i) => `<span class="heart${i >= n ? ' lost' : ''}">❤️</span>`).join('');
+  const heart = '<path d="M12 21s-7.5-4.6-9.6-9.4C.9 8 3 4 6.8 4c2.2 0 3.8 1.3 5.2 3 1.4-1.7 3-3 5.2-3C21 4 23.1 8 21.6 11.6 19.5 16.4 12 21 12 21z" fill="url(#hg)"/><path d="M6.5 6.5c-1.5.3-2.6 1.7-2.5 3.3" stroke="#fff" stroke-width="1.6" stroke-linecap="round" fill="none" opacity=".7"/>';
+  const defs = '<defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b8e"/><stop offset="1" stop-color="#e0194f"/></linearGradient></defs>';
+  ui.lives.innerHTML = Array.from({ length: max }, (_, i) =>
+    `<svg class="heart${i >= n ? ' lost' : ''}${i === n ? ' lost-now' : ''}" viewBox="0 0 24 24">${defs}${heart}</svg>`).join('');
 }
 
 function startRide() {
@@ -297,6 +407,10 @@ function startRide() {
   ui.hint.classList.remove('faded');
   hintTimer = 0;
   shownLives = -1;
+  lastMilestone = 0;
+  recordShown = false;
+  runBest = best[bestKey()] || 0;
+  ui.toasts.innerHTML = '';
   ride = createRide({
     mode,
     riderId: selectedRider,
@@ -317,6 +431,7 @@ function startRide() {
       ui.goDist.textContent = distance;
       ui.goBest.textContent = isRecord ? '🏆 New record!' : `Best: ${best[key]} m`;
       ui.goBest.classList.toggle('record', isRecord);
+      if (isRecord) confetti(140);
       ui.goSpeed.textContent = topSpeed;
       ui.goJumps.textContent = jumps;
       ui.gameover.hidden = false;
@@ -333,8 +448,10 @@ function toMenu() {
   ui.gameover.hidden = true;
   ui.countdown.textContent = '';
   document.body.className = 'screen-menu';
-  for (const id of ['dad', 'emmy']) tags[id].hidden = false;
+  for (const id of ['dad', 'emmy']) tags[id].hidden = true;
+  ui.speedLines.style.opacity = 0;
   controls.enabled = true;
+  refreshCards(); // show new best distances
   moveIndicator();
 }
 
@@ -403,13 +520,11 @@ function animateCharacter(ch, id, t, dt) {
     });
   }
 
-  // Keep the name tag above the head
-  tagPoint.set(0, ch.userData.headTop + 0.18 + body.position.y, 0);
+  // Keep the spinning nameplate above the head (it hops along)
+  tagPoint.set(0, ch.userData.headTop + 0.26 + body.position.y, 0);
   ch.localToWorld(tagPoint);
-  tagPoint.project(camera);
-  const tag = tags[id];
-  tag.style.left = `${(tagPoint.x * 0.5 + 0.5) * window.innerWidth}px`;
-  tag.style.top = `${(-tagPoint.y * 0.5 + 0.5) * window.innerHeight}px`;
+  plates[id].group.position.copy(tagPoint);
+  plates[id].update(t + (id === 'emmy' ? 1.1 : 0));
 }
 
 function resize() {
@@ -428,9 +543,16 @@ function loop() {
 
   if (ride) {
     if (!paused) ride.update(dt);
-    ui.dist.textContent = ride.distance;
-    ui.speed.textContent = ride.speedKmh;
-    ui.speedFill.style.width = `${Math.min(100, (ride.speedKmh / 120) * 100)}%`;
+    const d = ride.distance, kmh = ride.speedKmh;
+    ui.dist.textContent = d;
+    ui.speed.textContent = kmh;
+    ui.gaugeArc.style.strokeDasharray = `${Math.min(1, kmh / 130) * 226} 302`;
+    ui.gauge.classList.toggle('hot', kmh > 95);
+    const from = previousMilestone(d), to = nextMilestone(d);
+    ui.next.textContent = to;
+    ui.nextFill.style.width = `${((d - from) / (to - from)) * 100}%`;
+    ui.speedLines.style.opacity = paused ? 0 : Math.max(0, Math.min(0.75, (kmh - 70) / 45));
+    if (ui.gameover.hidden) checkMilestones(d);
     if (ride.maxLives > 1) renderLives(ride.lives, ride.maxLives);
     hintTimer += dt;
     if (hintTimer > 8) ui.hint.classList.add('faded');
@@ -452,6 +574,14 @@ function loop() {
   controls.update();
   animateCharacter(dad, 'dad', t, dt);
   animateCharacter(emmy, 'emmy', t, dt);
+  for (const id of ['dad', 'emmy']) {
+    const on = mode !== 'solo' || id === selectedRider;
+    const ring = rings[id];
+    ring.visible = on;
+    ring.scale.setScalar(1 + Math.sin(t * 3 + (id === 'emmy' ? 1 : 0)) * 0.06);
+    ring.material.opacity = 0.8 + Math.sin(t * 3) * 0.2;
+    ring.rotation.z = t * 0.5;
+  }
   outline.render(scene, camera);
   requestAnimationFrame(loop);
 }

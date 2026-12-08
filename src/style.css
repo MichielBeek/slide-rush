@@ -241,18 +241,35 @@ kbd {
 .hud-main .value { display: flex; align-items: baseline; gap: 4px; }
 .hud-main .value b { font: 800 3rem/1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .hud-main .value i { font-style: normal; font-weight: 700; color: var(--ink-soft); }
-.speed-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 0.8rem; font-weight: 600; color: var(--ink-soft); }
-.speed-row b { color: var(--ink); font-variant-numeric: tabular-nums; }
-.speedbar { flex: 1; height: 6px; border-radius: 6px; background: rgba(12, 23, 51, 0.1); overflow: hidden; }
-.speedbar span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #45b3ff, var(--violet), var(--emmy)); transition: width 0.15s; }
+.next-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 0.74rem; font-weight: 600; color: var(--ink-soft); white-space: nowrap; }
+.next-row b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.nextbar { flex: 1; min-width: 70px; height: 7px; border-radius: 7px; background: rgba(12, 23, 51, 0.1); overflow: hidden; }
+.nextbar span {
+  display: block; height: 100%; width: 0; border-radius: inherit;
+  background: linear-gradient(90deg, #ffb020, #ff4fa3); box-shadow: 0 0 10px rgba(255, 79, 163, 0.6);
+  transition: width 0.2s;
+}
+
+/* Round speed gauge */
+.gauge { position: relative; width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; }
+.gauge svg { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); transform: rotate(135deg); }
+.gauge circle { fill: none; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 226 302; }
+.gauge-track { stroke: rgba(12, 23, 51, 0.1); }
+.gauge-arc { stroke: url(#gauge-grad); stroke-dasharray: 0 302; transition: stroke-dasharray 0.15s; filter: drop-shadow(0 0 4px rgba(122, 77, 255, 0.55)); }
+.gauge-num { display: flex; flex-direction: column; align-items: center; line-height: 1; margin-top: 4px; }
+.gauge-num b { font: 800 1.9rem/1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.gauge-num small { font-size: 0.62rem; font-weight: 700; color: var(--ink-soft); letter-spacing: 0.04em; }
+.gauge.hot .gauge-num b { color: #ff3d6e; }
 
 .hud-side { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
 .chip { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; font-weight: 600; font-size: 0.9rem; }
 .chip b { font: 800 1.15rem var(--display); font-variant-numeric: tabular-nums; }
-#lives { gap: 4px; font-size: 1.05rem; }
+#lives { gap: 5px; padding: 9px 12px; }
 #lives[hidden] { display: none; }
-#lives .heart { transition: transform 0.3s, opacity 0.3s, filter 0.3s; }
-#lives .heart.lost { opacity: 0.35; filter: grayscale(1); transform: scale(0.8); }
+#lives .heart { width: 22px; height: 22px; display: block; filter: drop-shadow(0 3px 6px rgba(255, 61, 110, 0.45)); transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1), opacity 0.3s, filter 0.3s; }
+#lives .heart.lost { opacity: 0.3; filter: grayscale(1); transform: scale(0.75) rotate(-12deg); }
+#lives .heart.lost-now { animation: heartbreak 0.6s ease-out; }
+@keyframes heartbreak { 0% { transform: scale(1.5); } 40% { transform: scale(0.6) rotate(-20deg); } 100% { transform: scale(0.75) rotate(-12deg); } }
 
 #countdown {
   position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%);
@@ -326,6 +343,86 @@ kbd {
 .go-buttons .primary { color: #fff; background: linear-gradient(135deg, #1fd38c, #0aa86a); box-shadow: 0 12px 26px -10px rgba(10, 168, 106, 0.9); }
 .go-buttons .primary kbd { background: rgba(255, 255, 255, 0.22); color: #fff; border-color: rgba(255, 255, 255, 0.35); }
 .go-buttons .secondary { background: rgba(12, 23, 51, 0.07); color: var(--ink); }
+
+/* ---------------- Logo icon ---------------- */
+.logo { display: flex; align-items: center; }
+.logo-icon {
+  width: 44px; height: 44px; margin-right: 10px; flex: none;
+  filter: drop-shadow(0 8px 16px rgba(16, 40, 100, 0.35));
+  animation: bob 3.5s ease-in-out infinite;
+}
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-3px) rotate(3deg); } }
+.screen-ride .logo-icon { width: 30px; height: 30px; animation: none; }
+
+/* ---------------- Menu extras ---------------- */
+/* a soft dark fade at the bottom so the cards stay readable */
+.scrim {
+  position: fixed; left: 0; right: 0; bottom: 0; height: 46vh; pointer-events: none;
+  background: linear-gradient(to top, rgba(12, 30, 80, 0.38), rgba(12, 30, 80, 0.12) 50%, transparent);
+}
+/* 3D tilt and a moving shine on the cards (the angles are set from main.js) */
+.cards { perspective: 900px; }
+.card { position: relative; transform-style: preserve-3d; --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 0%; }
+.card:hover { transform: translateY(-6px) rotateX(var(--rx)) rotateY(var(--ry)); }
+.card::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle at var(--mx) var(--my), rgba(255, 255, 255, 0.65), transparent 45%);
+  opacity: 0; transition: opacity 0.25s; mix-blend-mode: soft-light;
+}
+.card:hover::after { opacity: 1; }
+/* stat bars fill up one by one when a card is picked */
+.card.selected .stats i { animation: pip 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
+.card.selected .stats i:nth-child(2) { animation-delay: 0.05s; }
+.card.selected .stats i:nth-child(3) { animation-delay: 0.1s; }
+.card.selected .stats i:nth-child(4) { animation-delay: 0.15s; }
+.card.selected .stats i:nth-child(5) { animation-delay: 0.2s; }
+@keyframes pip { from { transform: scaleX(0.2); opacity: 0.2; } }
+.card-best {
+  margin-top: 9px; padding-top: 9px; border-top: 1px solid rgba(12, 23, 51, 0.08);
+  display: flex; align-items: center; gap: 6px; font-size: 0.74rem; font-weight: 600; color: var(--ink-soft);
+}
+.card-best b { font: 800 0.95rem var(--display); color: var(--ink); }
+.card-best:empty { display: none; }
+
+/* ---------------- Speed lines ---------------- */
+#speedlines {
+  position: fixed; inset: -10%; pointer-events: none; opacity: 0;
+  background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(255, 255, 255, 0) 0deg 3deg, rgba(255, 255, 255, 0.55) 3.4deg, rgba(255, 255, 255, 0) 4deg 9deg);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 45%, transparent 32%, #000 75%);
+  mask-image: radial-gradient(ellipse at 50% 45%, transparent 32%, #000 75%);
+  animation: lines 0.35s steps(3) infinite;
+  transition: opacity 0.4s;
+}
+@keyframes lines { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(2deg) scale(1.03); } 100% { transform: rotate(-1deg) scale(1.01); } }
+
+/* ---------------- Milestone pop-ups ---------------- */
+#toasts {
+  position: fixed; top: 21%; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none;
+}
+.toast {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 12px 30px 14px; border-radius: 26px; color: #fff; text-align: center;
+  background: linear-gradient(135deg, var(--t1, #2f6bff), var(--t2, #7a4dff));
+  box-shadow: 0 20px 50px -14px var(--t2, #7a4dff), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  animation: toast-in 0.6s cubic-bezier(0.2, 1.5, 0.4, 1), toast-out 0.5s ease-in 2.1s forwards;
+}
+.toast small { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.18em; opacity: 0.9; }
+.toast b { font: 800 2.6rem/1 var(--display); letter-spacing: -0.04em; text-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }
+.toast.record { --t1: #ffb020; --t2: #ff4fa3; }
+@keyframes toast-in { from { transform: translateY(-30px) scale(0.6) rotate(-6deg); opacity: 0; } }
+@keyframes toast-out { to { transform: translateY(-20px) scale(0.9); opacity: 0; } }
+
+/* ---------------- Confetti ---------------- */
+#confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#confetti i {
+  position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 3px;
+  animation: confetti-fall var(--dur, 2.6s) cubic-bezier(0.3, 0.6, 0.6, 1) forwards;
+}
+@keyframes confetti-fall {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  100% { transform: translate(var(--dx, 0px), 110vh) rotate(var(--rot, 720deg)); opacity: 0.9; }
+}
 
 /* ---------------- Smaller screens ---------------- */
 @media (max-width: 1320px) {

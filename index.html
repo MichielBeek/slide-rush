@@ -19,6 +19,8 @@
 </head>
 <body class="screen-menu" data-mode="solo">
   <canvas id="scene"></canvas>
+  <div class="scrim menu-only"></div>
+  <div id="speedlines" class="ride-only"></div>
 
   <!-- Floating name tags above the characters' heads -->
   <div id="tags"></div>
@@ -26,7 +28,16 @@
   <!-- ================= Top bar ================= -->
   <header class="topbar">
     <div class="brand">
-      <div class="logo">Slide<span>Rush</span></div>
+      <div class="logo">
+        <svg class="logo-icon" viewBox="0 0 48 48" aria-hidden="true">
+          <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b8cff"/><stop offset="1" stop-color="#ff4fa3"/></linearGradient></defs>
+          <rect width="48" height="48" rx="14" fill="url(#lg)"/>
+          <path d="M6 36 L19 16 L26 26 L31 19 L42 36 Z" fill="#fff" opacity=".95"/>
+          <path d="M19 16 L15.5 21.5 L18 20.5 L20 22.5 L22 20 Z" fill="#cfe0ff"/>
+          <path d="M9 40 C 16 37, 30 37, 40 33" stroke="#ffd25a" stroke-width="3" fill="none" stroke-linecap="round"/>
+        </svg>
+        Slide<span>Rush</span>
+      </div>
       <div class="world-pill"><i></i>Snowy Mountain</div>
     </div>
 
@@ -70,6 +81,7 @@
           <li><span>Jump</span><b data-v="3"><i></i><i></i><i></i><i></i><i></i></b></li>
         </ul>
         <p class="keys"></p>
+        <p class="card-best"></p>
       </article>
 
       <article class="card" data-character="emmy">
@@ -87,6 +99,7 @@
           <li><span>Jump</span><b data-v="5"><i></i><i></i><i></i><i></i><i></i></b></li>
         </ul>
         <p class="keys"></p>
+        <p class="card-best"></p>
       </article>
     </div>
 
@@ -101,12 +114,20 @@
 
   <!-- ================= In-game display ================= -->
   <div id="hud" class="ride-only">
+    <div class="gauge glass">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <defs><linearGradient id="gauge-grad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#45b3ff"/><stop offset=".6" stop-color="#7a4dff"/><stop offset="1" stop-color="#ff4fa3"/></linearGradient></defs>
+        <circle class="gauge-track" cx="60" cy="60" r="48"/>
+        <circle id="gauge-arc" class="gauge-arc" cx="60" cy="60" r="48"/>
+      </svg>
+      <div class="gauge-num"><b id="speed">0</b><small>km/h</small></div>
+    </div>
     <div class="hud-main glass">
       <span class="label">Distance</span>
       <div class="value"><b id="dist">0</b><i>m</i></div>
-      <div class="speed-row">
-        <div class="speedbar"><span id="speedfill"></span></div>
-        <span><b id="speed">0</b> km/h</span>
+      <div class="next-row">
+        <div class="nextbar"><span id="nextfill"></span></div>
+        <span>next <b id="next">50</b> m</span>
       </div>
     </div>
     <div class="hud-side">
@@ -116,6 +137,8 @@
   </div>
 
   <div id="countdown" class="ride-only"></div>
+  <div id="toasts" class="ride-only"></div>
+  <div id="confetti"></div>
 
   <div id="pause" hidden>
     <div class="pause-card glass">
