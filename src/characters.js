@@ -96,6 +96,25 @@ function arm(side, shoulder, { r, len, sleeve, cuff, skin, handR }) {
   return pivot;
 }
 
+// Moves leg/shoe meshes into two "hip joint" groups so the legs can bend (for sitting on a sled).
+// The character looks exactly the same while standing.
+function makeLegPivots(body, meshes, hipY, legX) {
+  const legs = {};
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(s * legX, hipY, 0);
+    body.add(pivot);
+    legs[s] = pivot;
+  }
+  for (const m of meshes) {
+    const s = m.position.x < 0 ? -1 : 1;
+    m.position.x -= s * legX;
+    m.position.y -= hipY;
+    legs[s].add(m); // add() also removes it from body
+  }
+  return { legL: legs[-1], legR: legs[1] };
+}
+
 // =====================================================================
 //  DAD — 1.90 m, bald, light brown beard, black hooded puffer vest,
 //        grey sweatpants, black shoes
@@ -119,6 +138,7 @@ export function createDad() {
   const body = new THREE.Group();
   root.add(body);
 
+  let firstLegPart = body.children.length;
   // ----- Black shoes (rounded, with sole and laces) -----
   for (const s of [-1, 1]) {
     body.add(part(roundBox(0.17, 0.11, 0.3, 0.05), shoe, { pos: [s * 0.13, 0.08, 0.045] }));
@@ -132,6 +152,7 @@ export function createDad() {
     body.add(part(new THREE.TorusGeometry(0.096, 0.032, 12, 24), sweatDark, { pos: [s * 0.13, 0.17, 0], rot: [Math.PI / 2, 0, 0] }));
     body.add(part(new THREE.TorusGeometry(0.104, 0.022, 12, 24), sweat, { pos: [s * 0.13, 0.245, 0], rot: [Math.PI / 2, 0, 0] }));
   }
+  const dadLegs = makeLegPivots(body, body.children.slice(firstLegPart), 0.9, 0.13);
   body.add(part(sphere(0.27), sweat, { pos: [0, 0.95, 0], scale: [1, 0.5, 0.7] })); // hips
 
   // ----- Black hoodie hem peeking out below the vest -----
@@ -207,7 +228,7 @@ export function createDad() {
   mouth.add(part(new THREE.PlaneGeometry(0.05, 0.009), toon(0xffffff, { outline: false }), { pos: [0, -0.005, 0.001] }));
   head.add(mouth);
 
-  root.userData = { body, head, armL, armR, eyes, height: 1.9, headTop: 1.97 };
+  root.userData = { body, head, armL, armR, ...dadLegs, eyes, hipY: 0.9, legRadius: 0.128, height: 1.9, headTop: 1.97 };
   return root;
 }
 
@@ -237,6 +258,7 @@ export function createEmmy() {
   const body = new THREE.Group();
   root.add(body);
 
+  let firstLegPart = body.children.length;
   // ----- Pink sneakers with white soles and laces -----
   for (const s of [-1, 1]) {
     body.add(part(roundBox(0.1, 0.075, 0.19, 0.034), sneaker, { pos: [s * 0.075, 0.055, 0.03] }));
@@ -250,6 +272,7 @@ export function createEmmy() {
     body.add(part(taper(0.068, 0.058, 0.27), jeans, { pos: [s * 0.075, 0.27, 0] }));
     body.add(part(new THREE.TorusGeometry(0.058, 0.019, 10, 22), jeansCuff, { pos: [s * 0.075, 0.105, 0], rot: [Math.PI / 2, 0, 0] }));
   }
+  const emmyLegs = makeLegPivots(body, body.children.slice(firstLegPart), 0.45, 0.075);
   body.add(part(sphere(0.15), jeans, { pos: [0, 0.475, 0], scale: [1, 0.55, 0.75] }));
 
   // ----- Pink long-sleeved top -----
@@ -329,6 +352,6 @@ export function createEmmy() {
     parent = next;
   }
 
-  root.userData = { body, head, armL, armR, eyes, ponySegments, height: 1.2, headTop: 1.2 };
+  root.userData = { body, head, armL, armR, ...emmyLegs, eyes, ponySegments, hipY: 0.45, legRadius: 0.068, height: 1.2, headTop: 1.2 };
   return root;
 }

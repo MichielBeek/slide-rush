@@ -94,3 +94,91 @@ kbd {
   position: fixed; bottom: 14px; left: 0; right: 0; text-align: center;
   font-size: 0.85rem; color: #2a4170; opacity: 0.8; pointer-events: none;
 }
+
+/* ---------- Screens: show menu-only things in the menu, ride-only things while riding ---------- */
+.screen-ride .menu-only { display: none !important; }
+.screen-menu .ride-only { display: none !important; }
+
+button { font-family: "Fredoka", sans-serif; cursor: pointer; }
+button small { display: block; font-size: 0.7rem; font-weight: 400; opacity: 0.8; }
+
+/* ---------- Mode buttons ---------- */
+.modes {
+  position: fixed; top: 20px; right: 20px;
+  display: flex; gap: 8px; padding: 6px;
+  background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(6px);
+  border-radius: 16px; box-shadow: 0 6px 18px rgba(20, 50, 110, 0.15);
+}
+.mode {
+  border: none; border-radius: 11px; padding: 8px 14px;
+  font-size: 0.95rem; font-weight: 600; color: #2a4170; background: transparent;
+  display: flex; align-items: center; gap: 6px;
+}
+.mode small { display: inline; font-size: 0.65rem; padding: 1px 6px; border-radius: 6px; background: #e3eaf6; }
+.mode.selected { background: #2d6cdf; color: #fff; }
+.mode:disabled { opacity: 0.55; cursor: default; }
+
+/* ---------- Start button ---------- */
+#start {
+  position: fixed; right: 28px; bottom: 60px;
+  border: none; border-radius: 18px; padding: 16px 26px;
+  font-size: 1.5rem; font-weight: 700; color: #fff;
+  background: linear-gradient(180deg, #4fd27a, #22a653);
+  box-shadow: 0 6px 0 #17803d, 0 12px 22px rgba(0, 0, 0, 0.2);
+  transition: transform 0.1s;
+}
+#start:hover { transform: translateY(-2px); }
+#start:active { transform: translateY(3px); box-shadow: 0 3px 0 #17803d; }
+
+/* ---------- In-game display ---------- */
+#hud {
+  position: fixed; top: 16px; right: 20px;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none;
+}
+.hud-box {
+  padding: 4px 14px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.8); box-shadow: 0 4px 12px rgba(20, 50, 110, 0.15);
+  font-weight: 600; color: #1d4fae;
+}
+.hud-box b { font-size: 2.2rem; font-weight: 700; color: #1d2b4a; }
+.hud-box span { margin-left: 4px; }
+.hud-box.small b { font-size: 1.2rem; }
+.hud-box.best { color: #c2408a; }
+
+#countdown {
+  position: fixed; top: 38%; left: 50%; transform: translate(-50%, -50%);
+  font-size: 7rem; font-weight: 700; color: #fff; pointer-events: none;
+  text-shadow: 0 5px 0 #2d6cdf, 0 10px 24px rgba(0, 0, 0, 0.3);
+}
+#countdown.pop { animation: pop 0.5s ease-out; }
+@keyframes pop { from { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+
+#ride-hint {
+  position: fixed; bottom: 12px; left: 0; right: 0; text-align: center;
+  font-size: 0.8rem; color: #2a4170; pointer-events: none;
+}
+
+/* ---------- Game over ---------- */
+#gameover {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  background: rgba(20, 40, 80, 0.35); backdrop-filter: blur(2px);
+}
+#gameover[hidden] { display: none; }
+#gameover .panel {
+  min-width: 300px; padding: 24px 32px; text-align: center;
+  background: #fff; border-radius: 24px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
+  animation: pop-panel 0.35s ease-out;
+}
+@keyframes pop-panel { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+#gameover h2 { font-size: 2.4rem; color: #e23b3b; }
+.go-dist b { font-size: 3.2rem; color: #1d2b4a; }
+.go-dist { font-size: 1.4rem; font-weight: 600; color: #50607f; }
+.go-best { margin: 4px 0 16px; font-weight: 600; color: #c2408a; min-height: 1.2em; }
+.go-buttons { display: flex; gap: 10px; justify-content: center; }
+.go-buttons button {
+  border: none; border-radius: 14px; padding: 10px 20px; font-size: 1.1rem; font-weight: 700; color: #fff;
+  background: linear-gradient(180deg, #4fd27a, #22a653); box-shadow: 0 4px 0 #17803d;
+}
+.go-buttons button.secondary { background: linear-gradient(180deg, #7aa7f0, #2d6cdf); box-shadow: 0 4px 0 #1d4fae; }
+
+#countdown.paused { font-size: 4rem; }

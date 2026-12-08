@@ -1,9 +1,10 @@
-// Character select screen: a snowy scene with Dad and Emmy you can look around.
+// Menu (character select) and switching to the ride.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
+import { createRide } from './ride.js';
 
 // ---------- renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -176,10 +177,98 @@ document.querySelectorAll('.card').forEach(card => {
 
 // ---------- selecting a character: they hop and wave ----------
 const actions = { dad: 0, emmy: 0 }; // time left in the hello-animation
-function select(id) {
+let selectedRider = 'dad';
+function select(id, wave = true) {
+  selectedRider = id;
   document.querySelectorAll('.card').forEach(c => c.classList.toggle('selected', c.dataset.character === id));
-  actions[id] = 1.6;
+  if (wave) actions[id] = 1.6;
 }
+select('dad', false);
+
+// ---------- game modes ----------
+let mode = 'solo';
+document.querySelectorAll('.mode').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (btn.disabled) return;
+    mode = btn.dataset.mode;
+    document.querySelectorAll('.mode').forEach(b => b.classList.toggle('selected', b === btn));
+  });
+});
+
+// ---------- best distances (remembered per rider) ----------
+const BEST_KEY = 'slideRush.best';
+let best = {};
+try { best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}'); } catch { best = {}; }
+
+// ---------- switching between menu and ride ----------
+const ui = {
+  dist: document.getElementById('dist'),
+  speed: document.getElementById('speed'),
+  best: document.getElementById('best'),
+  countdown: document.getElementById('countdown'),
+  gameover: document.getElementById('gameover'),
+  goDist: document.getElementById('go-dist'),
+  goBest: document.getElementById('go-best'),
+};
+let ride = null;
+let paused = false;
+function setPaused(v) {
+  paused = v;
+  ui.countdown.textContent = v ? 'Paused' : '';
+  ui.countdown.classList.toggle('paused', v);
+}
+
+function startRide() {
+  if (ride) ride.dispose();
+  setPaused(false);
+  ui.gameover.hidden = true;
+  document.body.className = 'screen-ride';
+  controls.enabled = false;
+  ui.best.textContent = best[selectedRider] || 0;
+  ride = createRide({
+    riderId: selectedRider,
+    onCountdown: n => {
+      ui.countdown.textContent = n ?? '';
+      ui.countdown.classList.remove('pop');
+      void ui.countdown.offsetWidth; // restart the pop animation
+      if (n != null) ui.countdown.classList.add('pop');
+    },
+    onCrash: ({ distance }) => {
+      const isRecord = distance > (best[selectedRider] || 0);
+      if (isRecord) {
+        best[selectedRider] = distance;
+        localStorage.setItem(BEST_KEY, JSON.stringify(best));
+      }
+      ui.goDist.textContent = distance;
+      ui.goBest.textContent = isRecord ? '🏆 New record!' : `Best: ${best[selectedRider]} m`;
+      ui.gameover.hidden = false;
+    },
+  });
+  resize();
+}
+
+function toMenu() {
+  if (ride) { ride.dispose(); ride = null; }
+  setPaused(false);
+  ui.gameover.hidden = true;
+  ui.countdown.textContent = '';
+  document.body.className = 'screen-menu';
+  controls.enabled = true;
+}
+
+document.getElementById('start').addEventListener('click', startRide);
+document.getElementById('again').addEventListener('click', startRide);
+document.getElementById('to-menu').addEventListener('click', toMenu);
+window.addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement) return;
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    if (!ride || !ui.gameover.hidden) startRide();
+  } else if (e.code === 'Escape' && ride) {
+    toMenu();
+  } else if (e.code === 'KeyP' && ride && ui.gameover.hidden) {
+    setPaused(!paused);
+  }
+});
 
 // ---------- animation ----------
 const tagPoint = new THREE.Vector3();
@@ -233,6 +322,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (ride) { ride.camera.aspect = w / h; ride.camera.updateProjectionMatrix(); }
 }
 window.addEventListener('resize', resize);
 resize();
@@ -240,6 +330,15 @@ resize();
 function loop() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+
+  if (ride) {
+    if (!paused) ride.update(dt);
+    ui.dist.textContent = ride.distance;
+    ui.speed.textContent = ride.speedKmh;
+    outline.render(ride.scene, ride.camera);
+    requestAnimationFrame(loop);
+    return;
+  }
 
   // Snowflakes drift down and start again at the top
   const p = flakeGeo.attributes.position.array;
@@ -262,4 +361,4 @@ loop();
 controls.addEventListener('start', () => { controls.autoRotate = false; });
 
 // Expose for quick debugging in the browser console
-window.slideRush = { scene, camera, controls, characters };
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused };

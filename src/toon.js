@@ -18,14 +18,14 @@ const cache = new Map();
 /**
  * Make (or reuse) a toon material.
  * @param {number} color  hex color, e.g. 0xff7eb6
- * @param {object} opts   side, opacity, outline (true/false), thickness, outlineColor
+ * @param {object} opts   side, opacity, outline (true/false), thickness, outlineColor, map (texture)
  */
-export function toon(color, { side = THREE.FrontSide, opacity = 1, outline = true, thickness = 0.0035, outlineColor, emissive = 0x000000 } = {}) {
-  const key = [color, side, opacity, outline, thickness, outlineColor, emissive].join('|');
+export function toon(color, { side = THREE.FrontSide, opacity = 1, outline = true, thickness = 0.0035, outlineColor, emissive = 0x000000, map = null } = {}) {
+  const key = [color, side, opacity, outline, thickness, outlineColor, emissive, map?.uuid].join('|');
   if (cache.has(key)) return cache.get(key);
 
   const m = new THREE.MeshToonMaterial({
-    color, side, gradientMap, emissive,
+    color, side, gradientMap, emissive, map,
     transparent: opacity < 1, opacity,
     depthWrite: opacity >= 1,
   });

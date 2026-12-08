@@ -17,18 +17,48 @@
     }
   </script>
 </head>
-<body>
+<body class="screen-menu">
   <canvas id="scene"></canvas>
 
   <!-- Floating name tags above the characters' heads -->
-  <div id="tags"></div>
+  <div id="tags" class="menu-only"></div>
 
   <header class="title">
     <h1>Slide Rush</h1>
-    <p>Choose your rider</p>
+    <p class="menu-only">Choose your rider</p>
   </header>
 
-  <section class="cards">
+  <!-- Game modes -->
+  <nav class="modes menu-only" aria-label="Game mode">
+    <button class="mode selected" data-mode="solo">🛷 Single player</button>
+    <button class="mode" data-mode="duo" disabled>👥 Duo <small>soon</small></button>
+    <button class="mode" data-mode="together" disabled>🤝 Together <small>soon</small></button>
+  </nav>
+
+  <button id="start" class="menu-only">Start ride ▶<small>or press Enter</small></button>
+
+  <!-- In-game display -->
+  <div id="hud" class="ride-only">
+    <div class="hud-box"><b id="dist">0</b><span>m</span></div>
+    <div class="hud-box small"><b id="speed">0</b><span>km/h</span></div>
+    <div class="hud-box small best">Best <b id="best">0</b><span>m</span></div>
+  </div>
+  <div id="countdown" class="ride-only"></div>
+  <p id="ride-hint" class="ride-only">Steer <kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> · faster <kbd>W</kbd>/<kbd>↑</kbd> · brake <kbd>S</kbd>/<kbd>↓</kbd> · jump <kbd>Space</kbd>/<kbd>Num 0</kbd> · <kbd>P</kbd> pause · <kbd>Esc</kbd> menu</p>
+
+  <div id="gameover" hidden>
+    <div class="panel">
+      <h2>Crash!</h2>
+      <p class="go-dist"><b id="go-dist">0</b> m</p>
+      <p id="go-best" class="go-best"></p>
+      <div class="go-buttons">
+        <button id="again">Ride again <small>Enter</small></button>
+        <button id="to-menu" class="secondary">Menu <small>Esc</small></button>
+      </div>
+    </div>
+  </div>
+
+  <section class="cards menu-only">
     <article class="card" data-character="dad">
       <div class="card-top">
         <span class="badge">Player 1</span>
@@ -58,7 +88,7 @@
     </article>
   </section>
 
-  <footer class="hint">Drag to look around · scroll to zoom · click a card to say hi</footer>
+  <footer class="hint menu-only">Click a card to choose your rider · drag to look around · in single player both WASD and the arrow keys work</footer>
 
   <script type="module" src="src/main.js"></script>
 </body>
