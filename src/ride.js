@@ -6,7 +6,6 @@ import { toon } from './toon.js';
 import { buildClouds, buildDistanceSign, buildMilestoneArch, buildGift } from './props.js';
 import { worldById, skyTexture } from './worlds.js';
 import { sledById } from './sleds.js';
-import { createNameplate } from './nameplate.js';
 
 // ---------------------------------------------------------------------
 //  Tuning: change these numbers to make the game easier or harder
@@ -450,8 +449,16 @@ export function createRide({
   function updateGifts(dt) {
     for (let i = gifts.length - 1; i >= 0; i--) {
       const g = gifts[i];
-      g.getObjectByName('spin').rotation.y += dt * 2.4;
-      g.getObjectByName('spin').position.y = Math.sin(time * 3 + g.userData.phase) * 0.12;
+      const bob = Math.sin(time * 3 + g.userData.phase) * 0.12;
+      const sp = g.getObjectByName('spin');
+      sp.rotation.y += dt * 2.4;
+      sp.position.y = bob;
+      g.getObjectByName('bubble').position.y = bob;
+      const tw = g.getObjectByName('twinkle');
+      const blink = Math.max(0, Math.sin(time * 4 + g.userData.phase * 2));
+      tw.scale.set(0.5 * blink + 0.05, 1.4 * blink + 0.05, 0.5 * blink + 0.05);
+      tw.rotation.y = time * 3;
+      tw.position.y = 0.28 + bob;
       for (const pl of players) {
         if (pl.crashed) continue;
         const dx = g.position.x - pl.x, dz = g.position.z - pl.z;
@@ -533,12 +540,7 @@ export function createRide({
     const riders = seats.map(seat => {
       const model = seat.create();
       sledGroup.add(model);
-      // a spinning nameplate above the head
-      const plate = createNameplate(colors[seat.who] || '#2f6bff');
-      plate.setName(names[seat.who] || seat.who);
-      plate.group.scale.setScalar(0.36);
-      scene.add(plate.group);
-      return { model, plate, ...seat };
+      return { model, ...seat };
     });
     world.add(sledGroup);
     const pl = {
@@ -868,15 +870,6 @@ export function createRide({
       const blink = ((time + i * 1.3) % 3.7) < 0.12 ? 0.1 : 1;
       u.eyes.forEach(e => { e.scale.y = blink; });
 
-      // Nameplate floats above the head; it ducks away while tumbling
-      r.model.getWorldPosition(headPos);
-      headPos.y += (pl.crashed ? u.height * 0.4 : u.height * 0.62) + 0.28;
-      r.plate.group.position.lerp(headPos, dt > 0 ? Math.min(1, dt * 18) : 1);
-      const show = pl.sledGroup.visible && (!pl.crashed || pl.crashTime < 0.25) ? 0.36 : 0;
-      const sc = r.plate.group.scale.x;
-      r.plate.group.scale.setScalar(sc + (show - sc) * Math.min(1, dt * 10));
-      r.plate.group.visible = r.plate.group.scale.x > 0.02;
-      r.plate.update(time * 0.55 + i * 1.3);
       if (u.ponySegments) {
         const wind = Math.min(1, pl.speed / 25);
         u.ponySegments.forEach((seg, j) => {

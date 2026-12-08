@@ -601,6 +601,7 @@ function setPaused(v) {
 
 // ---------- old-school comic bursts: POW! BONK! WHOOSH! ----------
 let lastPow = 0;
+let powSide = 1;
 function pow(kind, { x, y, big = false, force = false } = {}) {
   const now = performance.now();
   if (!force && now - lastPow < 450) return; // not too many at once
@@ -609,10 +610,16 @@ function pow(kind, { x, y, big = false, force = false } = {}) {
   const [word, cls] = words[Math.floor(Math.random() * words.length)];
   const el = document.createElement('div');
   el.className = `pow ${cls}`;
-  el.innerHTML = `<b>${word}</b>`;
+  el.innerHTML = `<i class="pow-rays"></i><i class="pow-back"></i><b data-word="${word}">${word}</b>`;
   const rot = (Math.random() - 0.5) * 30;
-  el.style.left = `${x ?? 50 + (Math.random() - 0.5) * 34}%`;
-  el.style.top = `${y ?? 52 + (Math.random() - 0.5) * 16}%`;
+  // Keep the middle of the screen free (that's where you look while riding):
+  // bursts pop up in a band on the left or the right side instead.
+  const side = x != null ? (x < 50 ? -1 : 1) : (powSide = -powSide);
+  const px = side < 0 ? 9 + Math.random() * 14 : 77 + Math.random() * 14;
+  const py = y ?? (big ? 52 : 42) + Math.random() * 22; // below the HUD at the top, above the hints at the bottom
+  el.style.left = `${px}%`;
+  el.style.top = `${py}%`;
+  el.style.setProperty('--tilt', `${side * -18}deg`);
   el.style.setProperty('--rot', `${rot}deg`);
   const size = big ? 20 : 11 + word.length * 0.55;
   el.style.setProperty('--size', `${size}rem`);
@@ -671,14 +678,14 @@ function checkProgress(d) {
     restartAnim(ui.flash, 'go');
     sound.play('level');
     sound.setTempo(Math.min(1.35, 1 + (lvl - 1) * 0.04)); // the music speeds up too
-    pow('level', { y: 38, force: true });
+    pow('level', { force: true });
   }
   if (!recordShown && runBest > 0 && d > runBest) {
     recordShown = true;
     showToast(t('newRecord'), t('beat', { n: runBest }), 'record');
     confetti(70);
     sound.play('record');
-    pow('record', { y: 40, big: true, force: true });
+    pow('record', { big: true, force: true });
   }
 }
 
@@ -755,7 +762,7 @@ function startRide() {
         ui.gifts.textContent = data.count;
         restartAnim(ui.giftChip, 'bump');
         sound.play('gift');
-        if (data.count % 5 === 0) pow('gift', { x: 74, y: 40 });
+        if (data.count % 5 === 0) pow('gift', { x: 80 });
         if (!giftRecordShown && runGiftBest > 0 && data.count > runGiftBest) {
           giftRecordShown = true;
           showToast(t('giftRecord'), t('moreThan', { n: runGiftBest }), 'gift');
@@ -803,7 +810,9 @@ function startRide() {
       ui.goBest.classList.toggle('record', isRecord);
       ui.goSpeed.textContent = topSpeed;
       ui.goJumps.textContent = jumps;
-      ui.goGifts.textContent = gifts;
+      countUp(ui.goGifts, gifts, 700);
+      $('go-gift-rec').textContent = Math.max(giftBest[gKey] || 0, gifts);
+      $('go-gift-chip').classList.toggle('record', isGiftRecord);
       ui.goLevel.textContent = level;
       ui.gameover.hidden = false;
       if (isRecord || medal) confetti(isRecord ? 140 : 60);
@@ -1033,5 +1042,10 @@ document.fonts?.ready.then(() => { moveIndicator(); fitStartLabel(); });
 // Stop the slow camera spin while the player is dragging
 controls.addEventListener('start', () => { controls.autoRotate = false; });
 
-// Expose for quick debugging in the browser console
-window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused, setMode, setWorld, setTab };
+// Expose for quick debugging in the browser console.
+// step(n) moves the game n frames forward by hand (handy when the page runs in a hidden tab).
+function debugStep(n = 1, dt = 1 / 60) {
+  for (let i = 0; i < n; i++) { if (ride) { if (!paused) ride.update(dt); updateHud(dt); } }
+  if (ride) outline.render(ride.scene, ride.camera); else outline.render(scene, camera);
+}
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused, setMode, setWorld, setTab, pow, step: debugStep };

@@ -585,22 +585,64 @@ export function buildMilestoneArch(meters, width) {
 // ---------------------------------------------------------------------
 const GIFT_COLORS = [[0xff4f7b, 0xffe066], [0x3d8bff, 0xffffff], [0x22c38e, 0xff5a5a], [0xa56bff, 0xffd23f], [0xffa41c, 0x3d8bff]];
 const giftProtos = [];
+// A soft glowing rim, brightest at the edges: makes a see-through glass bubble
+function glassMaterial(color) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(color) } },
+    vertexShader: `varying vec3 vN; varying vec3 vV;
+      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 color; varying vec3 vN; varying vec3 vV;
+      void main() { float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); gl_FragColor = vec4(mix(color * 1.2, vec3(1.0), f * 0.3), f * 0.9 + 0.07); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  m.userData.outlineParameters = { visible: false };
+  return m;
+}
+
 export function buildGift() {
   if (!giftProtos.length) {
+    const shineMat = toon(0xffffff, { emissive: 0xffffff, outline: false, opacity: 0.75 });
+    const sparkMat = toon(0xfff6b0, { emissive: 0xffe066, outline: false });
     for (const [box, ribbon] of GIFT_COLORS) {
       const g = new THREE.Group();
       const spin = new THREE.Group();
       spin.name = 'spin';
       g.add(spin);
-      const rib = toon(ribbon, { outlineColor: new THREE.Color(ribbon).multiplyScalar(0.4).getHex() });
-      spin.add(mesh(new RoundedBoxGeometry(0.42, 0.42, 0.42, 3, 0.05), toon(box, { emissive: new THREE.Color(box).multiplyScalar(0.18).getHex() }), 0, 0, 0));
+      const rib = toon(ribbon, { outlineColor: new THREE.Color(ribbon).multiplyScalar(0.4).getHex(), emissive: new THREE.Color(ribbon).multiplyScalar(0.25).getHex() });
+      spin.add(mesh(new RoundedBoxGeometry(0.42, 0.42, 0.42, 3, 0.06), toon(box, { emissive: new THREE.Color(box).multiplyScalar(0.3).getHex() }), 0, 0, 0));
       spin.add(mesh(new THREE.BoxGeometry(0.44, 0.44, 0.1), rib));
       spin.add(mesh(new THREE.BoxGeometry(0.1, 0.44, 0.44), rib));
+      // a big glossy bow: two loops, a knot and two little tails
       for (const s of [-1, 1]) {
-        const bow = mesh(new THREE.TorusGeometry(0.09, 0.035, 8, 16), rib, s * 0.08, 0.27, 0);
-        bow.rotation.set(0, Math.PI / 2, s * 0.5);
-        spin.add(bow);
+        const loop = mesh(new THREE.TorusGeometry(0.085, 0.032, 10, 18), rib, s * 0.085, 0.29, 0);
+        loop.rotation.set(0, Math.PI / 2, s * 0.6);
+        loop.scale.set(1, 1.25, 1);
+        spin.add(loop);
+        const tail = mesh(new THREE.BoxGeometry(0.05, 0.012, 0.16), rib, s * 0.07, 0.225, 0.12);
+        tail.rotation.set(0.3, s * 0.5, 0);
+        spin.add(tail);
       }
+      spin.add(mesh(new THREE.SphereGeometry(0.045, 10, 8), rib, 0, 0.25, 0));
+      // shiny highlights on the box, like light reflecting off glossy paper
+      const streak = mesh(new THREE.PlaneGeometry(0.07, 0.3), shineMat, -0.13, 0.02, 0.215);
+      streak.rotation.z = 0.5;
+      spin.add(streak);
+      spin.add(mesh(new THREE.PlaneGeometry(0.035, 0.12), shineMat, -0.04, 0.1, 0.215).rotateZ(0.5));
+      const topShine = mesh(new THREE.PlaneGeometry(0.06, 0.22), shineMat, -0.13, 0.214, -0.1);
+      topShine.rotation.set(-Math.PI / 2, 0, 0.6);
+      spin.add(topShine);
+      // the glass bubble around it, with a bright reflection dot
+      const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.43, 28, 20), glassMaterial(box));
+      bubble.name = 'bubble';
+      g.add(bubble);
+      const dot = mesh(new THREE.SphereGeometry(0.05, 10, 8), shineMat, -0.2, 0.25, 0.3);
+      dot.scale.set(1, 0.6, 0.3);
+      g.add(dot);
+      // a twinkling star next to it
+      const star = mesh(new THREE.OctahedronGeometry(0.07), sparkMat, 0.32, 0.28, 0.1);
+      star.name = 'twinkle';
+      star.scale.set(0.5, 1.4, 0.5);
+      g.add(star);
       g.userData.kind = 'gift';
       giftProtos.push(g);
     }
