@@ -330,7 +330,7 @@ export function createEmmy() {
   head.add(part(sphere(0.055), hair, { pos: [-0.075, 0.095, 0.115], scale: [1.3, 0.42, 0.7], rot: [0.35, 0, 0.45] }));
 
   // Black headband over the top of the head, from ear to ear
-  head.add(part(new THREE.TorusGeometry(0.187, 0.02, 12, 48, Math.PI), black, { rot: [-0.5, 0, 0] }));
+  head.add(part(new THREE.TorusGeometry(0.187, 0.02, 12, 48, Math.PI), black, { rot: [0.42, 0, 0] })); // tipped forward: sits just behind the fringe
 
   // Long ponytail: a chain of tapered segments so it can swing while riding
   const pony = new THREE.Group();

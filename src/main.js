@@ -8,6 +8,7 @@ import { createRide, nextMilestone, previousMilestone, LEVEL_EVERY, SLED_SIZES }
 import { createNameplate, PLATE_FONT } from './nameplate.js';
 import { WORLD_LIST, worldById, skyTexture } from './worlds.js';
 import { SLEDS, sledById, ABILITIES, pips, fit } from './sleds.js';
+import { sound } from './sound.js';
 
 const $ = id => document.getElementById(id);
 const load = (key, fallback) => { try { return { ...fallback, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return { ...fallback }; } };
@@ -82,7 +83,8 @@ function buildBackdrop(W) {
   scene.fog.color.set(W.fog);
   hemi.color.set(W.hemi[0]); hemi.groundColor.set(W.hemi[1]);
   sun.color.set(W.sun);
-  podium.material = toon(PODIUM[W.id], { outlineColor: new THREE.Color(PODIUM[W.id]).multiplyScalar(0.55).getHex(), thickness: 0.003 });
+  const pc = PODIUM[W.id] ?? W.podium ?? W.ground.high;
+  podium.material = toon(pc, { outlineColor: new THREE.Color(pc).multiplyScalar(0.55).getHex(), thickness: 0.003 });
 
   const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), toon(W.ground.high, { outline: false }));
   ground.userData.own = true;
@@ -120,6 +122,7 @@ function buildBackdrop(W) {
   scene.add(backdrop);
   flakes.material.color.set(W.particles.color);
   flakes.material.size = W.particles.size * 0.5;
+  flakes.material.opacity = W.particles.opacity ?? 0.9;
 }
 
 // ---------- the characters ----------
@@ -136,6 +139,7 @@ const RIDER_COLORS = { dad: '#2f6bff', emmy: '#ff4fa3' };
 const plates = {};
 for (const id of ['dad', 'emmy']) {
   plates[id] = createNameplate(RIDER_COLORS[id]);
+  plates[id].group.scale.setScalar(0.5);
   scene.add(plates[id].group);
 }
 
@@ -167,6 +171,7 @@ for (const id of ['dad', 'emmy']) {
 }
 
 // ---------- saved choices ----------
+const GIFT_BEST_KEY = 'slideRush.giftBest';
 const NAMES_KEY = 'slideRush.names', BEST_KEY = 'slideRush.best', SLEDS_KEY = 'slideRush.sleds', PREFS_KEY = 'slideRush.prefs', WALLET_KEY = 'slideRush.gifts';
 const defaultNames = { dad: 'Papa', emmy: 'Emmy' };
 const names = load(NAMES_KEY, defaultNames);
@@ -175,6 +180,7 @@ const best = load(BEST_KEY, {});
 const sledChoice = load(SLEDS_KEY, { dad: 'classic', emmy: 'classic', together: 'classic' });
 const prefs = load(PREFS_KEY, { world: 'snow', mode: 'solo', rider: 'dad' });
 let wallet = Number(localStorage.getItem(WALLET_KEY) || 0);
+const giftBest = load(GIFT_BEST_KEY, {}); // most gifts in one ride, per world and rider
 
 let mode = prefs.mode;
 let selectedRider = prefs.rider;
@@ -188,6 +194,8 @@ const bestKey = () => {
   return worldId === 'snow' ? base : `${worldId}.${base}`;
 };
 const bestFor = (w, who) => best[w === 'snow' ? who : `${w}.${who}`] || 0;
+const giftKey = () => `${worldId}.${mode === 'solo' ? selectedRider : mode}`;
+const giftBestFor = (w, who) => giftBest[`${w}.${who}`] || 0;
 
 // ---------- sled pictures: each sled is drawn once in 3D and saved as a small image ----------
 const sledThumbs = (() => {
@@ -238,6 +246,7 @@ function showSledPreviews() {
     const def = sledById(sledChoice[who]);
     const group = new THREE.Group();
     const m = def.build(SLED_SIZES[who]);
+    m.scale.setScalar(0.78); // a bit smaller, so it does not hide the riders
     m.traverse(o => { if (o.isMesh) o.castShadow = true; });
     group.add(m);
     const x = who === 'together' ? 0 : characters[who].position.x * (mode === 'solo' ? 0.4 : 1.15);
@@ -269,7 +278,7 @@ document.querySelectorAll('.card').forEach(card => {
   card.addEventListener('click', e => {
     if (mode === 'solo') selectRider(id);
     if (mode === 'duo') { duoTarget = id; refreshSledPicker(); }
-    if (e.target !== input) actions[id] = 1.6; // wave hello
+    if (e.target !== input) { actions[id] = 1.6; sound.play('click'); } // wave hello
   });
   // Cards tilt toward the mouse, with a shine that follows it
   card.addEventListener('pointermove', e => {
@@ -333,7 +342,8 @@ function refreshCards() {
     const s = sledById(sledChoice[who]);
     c.querySelector('.card-sled').innerHTML = on ? `<img src="${sledThumbs[s.id]}" alt="">${s.name}` : '';
     const b = mode === 'solo' ? bestFor(worldId, id) : bestFor(worldId, mode);
-    c.querySelector('.card-best').innerHTML = b ? `🏆 <b>${b}</b> m` : '';
+    const gb = mode === 'solo' ? giftBestFor(worldId, id) : giftBestFor(worldId, mode);
+    c.querySelector('.card-best').innerHTML = (b ? `<span>🏆 <b>${b}</b> m</span>` : '') + (gb ? `<span>🎁 <b>${gb}</b></span>` : '');
   });
 }
 const modeIndicator = document.querySelector('.mode-indicator');
@@ -359,7 +369,7 @@ function setMode(m) {
   refreshWorldTiles();
   showSledPreviews();
 }
-document.querySelectorAll('.mode').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+document.querySelectorAll('.mode').forEach(btn => btn.addEventListener('click', () => { sound.play('select'); setMode(btn.dataset.mode); }));
 
 // ---------- tabs: World / Sled ----------
 function setTab(t) {
@@ -367,7 +377,7 @@ function setTab(t) {
   document.querySelectorAll('.tab-page').forEach(p => { p.hidden = p.dataset.page !== t; });
   moveIndicator();
 }
-document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { sound.play('tab'); setTab(b.dataset.tab); }));
 
 // ---------- world picker ----------
 const WORLD_ART = {
@@ -389,29 +399,56 @@ const WORLD_ART = {
     <rect x="96" y="36" width="12" height="9" fill="#2f8fd6" transform="rotate(-12 100 40)"/><rect x="34" y="44" width="10" height="8" fill="#f2b632"/><rect x="120" y="50" width="11" height="8" fill="#d9533b"/>
     <path d="M0 80 Q100 66 200 78 V90 H0Z" fill="#b49c80"/>
     <circle cx="40" cy="74" r="9" fill="#2b2d33"/><circle cx="40" cy="74" r="4" fill="#5d636e"/></svg>`,
+  volcano: `<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMax slice">
+    <g fill="#6a5458" opacity=".9"><circle cx="112" cy="12" r="9"/><circle cx="124" cy="6" r="11"/><circle cx="104" cy="4" r="7"/></g>
+    <path d="M40 90 L92 26 L128 26 L180 90Z" fill="#4a3238"/>
+    <path d="M92 26 L128 26 L122 33 L98 33Z" fill="#ffb040"/>
+    <path d="M108 30 Q104 50 112 60 Q118 72 110 90 L118 90 Q126 70 120 58 Q114 48 116 30Z" fill="#ff6a1a"/>
+    <path d="M0 80 Q60 70 120 80 T200 76 V90 H0Z" fill="#3b2f36"/>
+    <g fill="#ffa040"><circle cx="30" cy="40" r="2"/><circle cx="60" cy="22" r="1.6"/><circle cx="160" cy="34" r="2"/><circle cx="176" cy="14" r="1.5"/></g></svg>`,
+  candy: `<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMax slice">
+    <path d="M0 70 Q30 34 70 62 Q110 30 150 60 Q180 40 200 56 V90 H0Z" fill="#ffb6dc"/>
+    <path d="M0 80 Q70 64 130 76 T200 74 V90 H0Z" fill="#fff0f7"/>
+    <rect x="38" y="36" width="3" height="40" fill="#fff6e8"/><circle cx="39.5" cy="32" r="13" fill="#ff4f7b"/><path d="M39.5 32 m-8 0 a8 8 0 1 0 16 0 a5 5 0 1 0 -10 0" fill="none" stroke="#fff" stroke-width="3"/>
+    <rect x="148" y="44" width="3" height="34" fill="#fff6e8"/><circle cx="149.5" cy="40" r="11" fill="#45b3ff"/><path d="M149.5 40 m-6 0 a6 6 0 1 0 12 0 a4 4 0 1 0 -8 0" fill="none" stroke="#fff" stroke-width="2.6"/>
+    <path d="M92 80 a12 12 0 0 1 24 0Z" fill="#22c38e"/><path d="M114 82 a9 9 0 0 1 18 0Z" fill="#ffb020"/></svg>`,
+  city: `<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMax slice">
+    <circle cx="150" cy="40" r="18" fill="#ffc070"/>
+    <g fill="#4a4a72"><rect x="10" y="28" width="22" height="50"/><rect x="36" y="16" width="18" height="62"/><rect x="58" y="34" width="26" height="44"/><rect x="120" y="22" width="20" height="56"/><rect x="146" y="38" width="28" height="40"/><rect x="178" y="26" width="18" height="52"/></g>
+    <g fill="#ffd27a"><rect x="14" y="34" width="4" height="5"/><rect x="24" y="44" width="4" height="5"/><rect x="40" y="24" width="4" height="5"/><rect x="62" y="42" width="4" height="5"/><rect x="126" y="30" width="4" height="5"/><rect x="152" y="46" width="4" height="5"/><rect x="182" y="34" width="4" height="5"/></g>
+    <path d="M0 70 L100 58 L200 70 V90 H0Z" fill="#c0553a"/><path d="M0 80 L100 70 L200 80 V90 H0Z" fill="#8a96a6"/>
+    <rect x="88" y="44" width="10" height="18" fill="#d0704a"/></svg>`,
+  moon: `<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMax slice">
+    <g fill="#fff"><circle cx="20" cy="12" r="1.2"/><circle cx="60" cy="24" r="1"/><circle cx="96" cy="8" r="1.4"/><circle cx="130" cy="30" r="1"/><circle cx="178" cy="16" r="1.2"/><circle cx="40" cy="40" r="1"/></g>
+    <circle cx="150" cy="26" r="15" fill="#2f7bff"/><path d="M140 20 q6 -4 10 2 q4 6 -2 10 q-6 0 -8 -12Z" fill="#3fbf5f"/>
+    <path d="M0 66 Q50 54 100 64 T200 60 V90 H0Z" fill="#8a8d9c"/>
+    <path d="M0 78 Q80 68 140 78 T200 76 V90 H0Z" fill="#cfd1dc"/>
+    <ellipse cx="60" cy="80" rx="14" ry="3.5" fill="#9a9dac"/><ellipse cx="150" cy="82" rx="10" ry="2.5" fill="#9a9dac"/>
+    <path d="M100 68 l5 -26 l5 26Z" fill="#fff"/><path d="M100 68 l-4 6 h18 l-4 -6Z" fill="#ff4f5c"/></svg>`,
 };
 function buildWorldTiles() {
   $('worlds').innerHTML = WORLD_LIST.map(W => `
-    <button class="world-tile" data-world="${W.id}" style="--w1:${W.colors[0]};--w2:${W.colors[1]};--w3:${W.colors[2]}">
-      <span class="art">${WORLD_ART[W.id]}</span>
+    <button class="world-tile" data-world="${W.id}" title="${W.tagline}" style="--w1:${W.colors[0]};--w2:${W.colors[1]};--w3:${W.colors[2]}">
+      <span class="art">${WORLD_ART[W.id] || ''}</span>
+      <span class="emoji">${W.emoji}</span>
+      ${W.isNew ? '<span class="new-tag">New!</span>' : ''}
       <span class="info">
         <b>${W.name}</b>
-        <small>${W.tagline}</small>
         <em class="world-best"></em>
       </span>
       <span class="check" aria-hidden="true">✓</span>
     </button>`).join('');
-  document.querySelectorAll('.world-tile').forEach(t => t.addEventListener('click', () => setWorld(t.dataset.world)));
+  document.querySelectorAll('.world-tile').forEach(t => t.addEventListener('click', () => { sound.play('select'); setWorld(t.dataset.world); }));
 }
 function refreshWorldTiles() {
   document.querySelectorAll('.world-tile').forEach(t => {
     const W = worldById(t.dataset.world);
     t.classList.toggle('selected', W.id === worldId);
     const who = mode === 'solo' ? selectedRider : mode;
-    const b = bestFor(W.id, who);
-    // which sleds are great here
-    const great = SLEDS.filter(s => fit(s.surface[W.surface]) === 3).map(s => `<img src="${sledThumbs[s.id]}" title="${s.name}" alt="">`).join('');
-    t.querySelector('.world-best').innerHTML = `<span class="rec">${b ? `🏆 ${b} m` : 'No record yet'}</span><span class="great">Best sleds ${great}</span>`;
+    const b = bestFor(W.id, who), gb = giftBestFor(W.id, who);
+    t.querySelector('.world-best').innerHTML = b || gb
+      ? `<span>🏆 <b>${b}</b>m</span>${gb ? `<span>🎁 <b>${gb}</b></span>` : ''}`
+      : '<span class="rec-none">No record yet</span>';
   });
 }
 function setWorld(id) {
@@ -421,6 +458,7 @@ function setWorld(id) {
   const W = worldById(worldId);
   buildBackdrop(W);
   $('start-sub').textContent = `${W.emoji} ${W.name}`;
+  $('world-tagline').textContent = `${W.emoji} ${W.tagline}`;
   refreshWorldTiles();
   refreshCards();
   refreshSledPicker();
@@ -429,6 +467,7 @@ function setWorld(id) {
 // ---------- sled picker ----------
 const STAR = n => `${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i>`;
 const SURFACE_ICON = { snow: '❄️', sand: '🏜️', junk: '⚙️' };
+const SURFACE_NAME = { snow: 'Smooth', sand: 'Soft', junk: 'Rough' };
 const sledTarget = () => (mode === 'together' ? 'together' : mode === 'solo' ? selectedRider : duoTarget);
 function buildSledTiles() {
   $('sleds').innerHTML = SLEDS.map(s => `
@@ -439,6 +478,7 @@ function buildSledTiles() {
       <em class="fit"></em>
     </button>`).join('');
   document.querySelectorAll('.sled-tile').forEach(t => t.addEventListener('click', () => {
+    sound.play('select');
     sledChoice[sledTarget()] = t.dataset.sled;
     save(SLEDS_KEY, sledChoice);
     refreshSledPicker();
@@ -454,21 +494,22 @@ function refreshSledPicker() {
   $('sled-for').innerHTML = mode === 'duo'
     ? `<span>Sled for</span>${['dad', 'emmy'].map(id => `<button class="for-chip ${id}${duoTarget === id ? ' on' : ''}" data-for="${id}">${nameOf(id)}</button>`).join('')}`
     : `<span>Sled for</span><b class="for-name ${mode === 'together' ? 'both' : target}">${mode === 'together' ? `${nameOf('dad')} & ${nameOf('emmy')}` : nameOf(target)}</b>`;
-  $('sled-for').querySelectorAll('.for-chip').forEach(b => b.addEventListener('click', () => { duoTarget = b.dataset.for; refreshSledPicker(); }));
+  $('sled-for').querySelectorAll('.for-chip').forEach(b => b.addEventListener('click', () => { sound.play('click'); duoTarget = b.dataset.for; refreshSledPicker(); }));
   document.querySelectorAll('.sled-tile').forEach(t => {
     const s = sledById(t.dataset.sled);
     t.classList.toggle('selected', s.id === current.id);
     const f = fit(s.surface[W.surface]);
     const el = t.querySelector('.fit');
     el.className = `fit f${f}`;
-    el.title = f === 3 ? `Great on ${W.surface}` : f === 2 ? `Good on ${W.surface}` : `Slow on ${W.surface}`;
+    const g = SURFACE_NAME[W.surface].toLowerCase();
+    el.title = f === 3 ? `Great on ${g} ground` : f === 2 ? `Good on ${g} ground` : `Slow on ${g} ground`;
   });
   const bar = (label, m) => `<li><span>${label}</span><b data-v="${pips(m)}"><i></i><i></i><i></i><i></i><i></i></b></li>`;
   const ab = current.ability ? ABILITIES[current.ability] : null;
   $('sled-detail').innerHTML = `
     <div class="sd-head"><img src="${sledThumbs[current.id]}" alt=""><div><b>${current.name}</b><p>${current.desc}</p></div></div>
     <ul class="stats sled-stats">${bar('Speed', current.speed)}${bar('Steering', current.steer)}${bar('Jump', current.jump)}</ul>
-    <div class="surfaces">${['snow', 'sand', 'junk'].map(k => `<span class="surf${k === W.surface ? ' here' : ''}">${SURFACE_ICON[k]} ${STAR(fit(current.surface[k]))}</span>`).join('')}</div>
+    <div class="surfaces">${['snow', 'sand', 'junk'].map(k => `<span class="surf${k === W.surface ? ' here' : ''}"><small>${SURFACE_ICON[k]} ${SURFACE_NAME[k]}</small>${STAR(fit(current.surface[k]))}</span>`).join('')}</div>
     ${ab ? `<div class="ability-badge">${ab.icon} ${ab.label}</div>` : ''}`;
 }
 
@@ -490,10 +531,45 @@ let lastMilestone = 0;
 let lastLevel = 1;
 let recordShown = false;
 let runBest = 0;
+let giftRecordShown = false;
+let runGiftBest = 0;
 
 function setPaused(v) {
   paused = v;
   ui.pause.hidden = !v;
+  sound.play('pause');
+  if (v) sound.updateRide(0, false);
+}
+
+// ---------- old-school comic bursts: POW! BONK! WHOOSH! ----------
+const POW_WORDS = {
+  crash: [['BONK!', 'red'], ['CRASH!', 'red'], ['KA-POW!', ''], ['OUCH!', 'red'], ['BAM!', '']],
+  jump: [['BOING!', 'blue'], ['WHEE!', 'pink'], ['HOP!', 'green'], ['YIPPEE!', 'blue']],
+  launch: [['WHOOSH!', 'blue'], ['ZOOM!', 'purple'], ['YEEHAW!', ''], ['SKY HIGH!', 'blue']],
+  land: [['THUD!', ''], ['STOMP!', ''], ['BOOM!', 'red']],
+  gift: [['YOINK!', 'pink'], ['SWEET!', 'pink'], ['MINE!', 'pink'], ['GOTCHA!', 'green']],
+  level: [['ZOOM! FASTER!', 'green'], ['TURBO!', 'purple'], ['VROOOM!', 'green']],
+  shield: [['CLANG!', 'purple'], ['BLOCKED!', 'purple']],
+  record: [['KA-BOOM!', '']],
+};
+let lastPow = 0;
+function pow(kind, { x, y, big = false, force = false } = {}) {
+  const now = performance.now();
+  if (!force && now - lastPow < 450) return; // not too many at once
+  lastPow = now;
+  const [word, cls] = POW_WORDS[kind][Math.floor(Math.random() * POW_WORDS[kind].length)];
+  const el = document.createElement('div');
+  el.className = `pow ${cls}`;
+  el.innerHTML = `<b>${word}</b>`;
+  const rot = (Math.random() - 0.5) * 30;
+  el.style.left = `${x ?? 50 + (Math.random() - 0.5) * 34}%`;
+  el.style.top = `${y ?? 52 + (Math.random() - 0.5) * 16}%`;
+  el.style.setProperty('--rot', `${rot}deg`);
+  const size = big ? 20 : 11 + word.length * 0.55;
+  el.style.setProperty('--size', `${size}rem`);
+  el.style.setProperty('--fs', `${Math.min(big ? 4.6 : 3.4, (size * 1.5) / Math.max(4, word.length))}rem`);
+  $('pow').appendChild(el);
+  setTimeout(() => el.remove(), 1000);
 }
 
 function rideHint() {
@@ -536,6 +612,7 @@ function checkProgress(d) {
   if (m > lastMilestone) {
     lastMilestone = m;
     showToast(`${m} m`, CHEERS[m] || (m >= 5000 ? 'Mountain master!' : 'Keep going!'));
+    sound.play('milestone');
   }
   const lvl = ride.level;
   if (lvl > lastLevel) {
@@ -543,11 +620,16 @@ function checkProgress(d) {
     showToast(`Level ${lvl}`, 'Faster!', 'level');
     restartAnim(ui.levelBadge, 'bump');
     restartAnim(ui.flash, 'go');
+    sound.play('level');
+    sound.setTempo(Math.min(1.35, 1 + (lvl - 1) * 0.04)); // the music speeds up too
+    pow('level', { y: 38, force: true });
   }
   if (!recordShown && runBest > 0 && d > runBest) {
     recordShown = true;
     showToast('New record!', `beat ${runBest} m`, 'record');
     confetti(70);
+    sound.play('record');
+    pow('record', { y: 40, big: true, force: true });
   }
 }
 
@@ -568,7 +650,8 @@ function confetti(n = 120) {
   }
 }
 
-const MEDALS = [[1200, 'diamond', 'Diamond', 'Legendary!'], [600, 'gold', 'Gold', 'Amazing run!'], [300, 'silver', 'Silver', 'Great run!'], [100, 'bronze', 'Bronze', 'Nice run!']];
+// [distance, class, name, title, tier, mark on the coin]
+const MEDALS = [[1200, 'diamond', 'Diamond', 'Legendary!', 4, '♦'], [600, 'gold', 'Gold', 'Amazing run!', 3, '1'], [300, 'silver', 'Silver', 'Great run!', 2, '2'], [100, 'bronze', 'Bronze', 'Nice run!', 1, '3']];
 function countUp(el, to, ms = 900) {
   const t0 = performance.now();
   const step = now => {
@@ -597,6 +680,15 @@ function startRide() {
   lastLevel = 1;
   recordShown = false;
   runBest = best[bestKey()] || 0;
+  giftRecordShown = false;
+  runGiftBest = giftBest[giftKey()] || 0;
+  $('gift-best').textContent = runGiftBest;
+  ui.giftChip.classList.remove('record');
+  $('pow').innerHTML = '';
+  sound.play('start');
+  sound.setTempo(1);
+  sound.music(W.id);
+  sound.startRide(W.surface);
   ride = createRide({
     mode,
     riderId: selectedRider,
@@ -607,22 +699,54 @@ function startRide() {
     onCountdown: n => {
       ui.countdown.innerHTML = n == null ? '' : `<span>${n}</span>`;
       ui.countdown.classList.toggle('go', n === 'Go!');
-      if (n != null) restartAnim(ui.countdown, 'pop');
+      if (n != null) { restartAnim(ui.countdown, 'pop'); sound.play(n === 'Go!' ? 'go' : 'count'); }
     },
     onEvent: (type, data) => {
-      if (type === 'gift') { ui.gifts.textContent = data.count; restartAnim(ui.giftChip, 'bump'); }
-      if (type === 'shield') { showToast('Shield!', 'the bathtub saved you', 'shield'); restartAnim(ui.flash, 'go'); }
+      if (type === 'gift') {
+        ui.gifts.textContent = data.count;
+        restartAnim(ui.giftChip, 'bump');
+        sound.play('gift');
+        if (data.count % 5 === 0) pow('gift', { x: 74, y: 40 });
+        if (!giftRecordShown && runGiftBest > 0 && data.count > runGiftBest) {
+          giftRecordShown = true;
+          showToast('Gift record!', `more than ${runGiftBest} gifts`, 'gift');
+          sound.play('record');
+          ui.giftChip.classList.add('record');
+        }
+        if (data.count > runGiftBest) $('gift-best').textContent = data.count;
+      }
+      if (type === 'shield') { showToast('Shield!', 'the bathtub saved you', 'shield'); restartAnim(ui.flash, 'go'); sound.play('shield'); pow('shield', { force: true }); }
+      if (type === 'crash') {
+        sound.play('crash');
+        if (ride && ride.maxLives > 1) sound.play('heart');
+        pow('crash', { force: true, big: data.livesLeft === 0 });
+        restartAnim(ui.flash, 'hit');
+      }
+      if (type === 'jump') { sound.play('jump'); if (Math.random() < 0.35) pow('jump'); }
+      if (type === 'launch') { sound.play('launch'); pow('launch'); }
+      if (type === 'land' && data.hard > 0.25) { sound.play('land', data); if (data.hard > 0.75) pow('land'); }
     },
     onGameOver: ({ distance, topSpeed, jumps, gifts, level }) => {
       const key = bestKey();
       const isRecord = distance > (best[key] || 0);
       if (isRecord) { best[key] = distance; save(BEST_KEY, best); }
+      const gKey = giftKey();
+      const isGiftRecord = gifts > 0 && gifts > (giftBest[gKey] || 0);
+      if (isGiftRecord) { giftBest[gKey] = gifts; save(GIFT_BEST_KEY, giftBest); }
       wallet += gifts;
       localStorage.setItem(WALLET_KEY, String(wallet));
       const medal = MEDALS.find(([min]) => distance >= min);
       ui.medal.className = `medal ${medal ? medal[1] : 'none'}`;
-      ui.medalLabel.textContent = medal ? medal[2] : '';
+      ui.medalLabel.textContent = medal ? medal[2] : 'Oops!';
+      $('medal-mark').textContent = medal ? medal[5] : '💫';
       ui.goTitle.textContent = medal ? medal[3] : 'Wipeout!';
+      ui.goTitle.classList.toggle('good', !!medal);
+      sound.stopRide();
+      sound.music(null);
+      setTimeout(() => sound.play(medal ? 'medal' : 'wipeout', { tier: medal ? medal[4] : 0 }), 350);
+      const gb = $('go-gift-best');
+      gb.textContent = isGiftRecord ? '🎁 New gift record!' : giftBest[gKey] ? `Gift record: ${giftBest[gKey]}` : '';
+      gb.className = `go-best${isGiftRecord ? ' record gifts' : ''}`;
       ui.goWhere.textContent = `${W.name} · ${[...new Set(ride.sleds.map(s => s.name))].join(' & ')}`;
       countUp(ui.goDist, distance);
       ui.goBest.textContent = isRecord ? '🏆 New record!' : `Best: ${best[key]} m`;
@@ -646,6 +770,9 @@ function startRide() {
 
 function toMenu() {
   if (ride) { ride.dispose(); ride = null; }
+  sound.stopRide();
+  sound.setTempo(1);
+  sound.music('menu');
   setPaused(false);
   ui.gameover.hidden = true;
   ui.countdown.textContent = '';
@@ -657,6 +784,22 @@ function toMenu() {
   refreshWorldTiles();
   moveIndicator();
 }
+
+// ---------- sound buttons, and little click/hover sounds on everything you can press ----------
+function showSoundButtons() {
+  $('toggle-sfx').classList.toggle('off', !sound.prefs.sfx);
+  $('toggle-music').classList.toggle('off', !sound.prefs.music);
+}
+$('toggle-sfx').addEventListener('click', () => { sound.toggle('sfx'); sound.play('click'); showSoundButtons(); });
+$('toggle-music').addEventListener('click', () => { sound.toggle('music'); sound.play('click'); showSoundButtons(); if (!ride) sound.music('menu'); });
+showSoundButtons();
+sound.music('menu'); // starts after the first click or key press (browsers require that)
+const PRESSABLE = '.btn, #start, .mode, .tab, .world-tile, .sled-tile, .card, .for-chip, .round-btn';
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest?.(PRESSABLE);
+  if (el && !el.contains(e.relatedTarget)) sound.play('hover');
+});
+document.addEventListener('click', e => { if (e.target.closest?.('.btn, #start')) sound.play('click'); });
 
 $('start').addEventListener('click', startRide);
 $('again').addEventListener('click', startRide);
@@ -700,7 +843,7 @@ function animateCharacter(ch, id, t, dt) {
   ch.userData.eyes.forEach(e => { e.scale.y = blinkCycle < 0.12 ? 0.1 : 1; });
   if (ponySegments) ponySegments.forEach((seg, i) => { seg.rotation.z = Math.sin(t * 2.2 - i * 0.6) * (0.08 + i * 0.05); });
   // Keep the spinning nameplate above the head (it hops along)
-  tagPoint.set(0, ch.userData.headTop + 0.26 + body.position.y, 0);
+  tagPoint.set(0, ch.userData.headTop + 0.16 + body.position.y, 0);
   ch.localToWorld(tagPoint);
   plates[id].group.position.copy(tagPoint);
   plates[id].update(t + (id === 'emmy' ? 1.1 : 0));
@@ -730,10 +873,12 @@ function updateHud(dt) {
   ui.shield.hidden = ride.shields === 0;
   const patchOn = ride.onPatch;
   if (patchOn !== ui.patch.classList.contains('on')) {
-    ui.patch.textContent = { ice: '❄️ Slippery ice!', quicksand: '🏜️ Quicksand! Slowing down…', oil: '🛢️ Oil slick!' }[ride.world.patchName];
+    ui.patch.textContent = ride.world.patchText;
     ui.patch.classList.toggle('on', patchOn);
   }
   if (ride.maxLives > 1) renderLives(ride.lives, ride.maxLives);
+  if (!paused && ride.running) sound.updateRide(Math.min(1, kmh / 140), ride.grounded);
+  else sound.updateRide(0, false);
   hintTimer += dt;
   if (hintTimer > 8) ui.hint.classList.add('faded');
   if (ui.gameover.hidden) checkProgress(d);
@@ -758,6 +903,7 @@ function loop() {
     p[i * 3 + 1] -= dt * (P.fall * 0.5 + (i % 5) * 0.12);
     p[i * 3] += (P.drift > 2 ? P.drift * 0.6 : Math.sin(t + i) * 0.1) * dt;
     if (p[i * 3 + 1] < 0) p[i * 3 + 1] = 14;
+    if (p[i * 3 + 1] > 14) p[i * 3 + 1] = 0; // embers float up
     if (p[i * 3] > 15) p[i * 3] = -15;
   }
   flakeGeo.attributes.position.needsUpdate = true;

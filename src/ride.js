@@ -167,6 +167,7 @@ export function createRide({
 }) {
   const W = worldById(worldId);
   TERRAIN = W.terrain;
+  const G = GRAVITY * (W.gravity ?? 1); // the Moon has low gravity
   const scene = new THREE.Scene();
   scene.background = skyTexture(W);
   scene.fog = new THREE.Fog(W.fog, 35, 120);
@@ -187,7 +188,7 @@ export function createRide({
 
   const mountains = W.horizon();
   scene.add(mountains);
-  const clouds = buildClouds(W.clouds);
+  const clouds = buildClouds(W.clouds, W.cloudColor);
   scene.add(clouds);
 
   // Everything on the mountain lives in a tilted group, so "forward" is downhill.
@@ -535,7 +536,7 @@ export function createRide({
       // a spinning nameplate above the head
       const plate = createNameplate(colors[seat.who] || '#2f6bff');
       plate.setName(names[seat.who] || seat.who);
-      plate.group.scale.setScalar(1.5);
+      plate.group.scale.setScalar(0.36);
       scene.add(plate.group);
       return { model, plate, ...seat };
     });
@@ -619,6 +620,7 @@ export function createRide({
     if (lives === 0) finalDistance = Math.floor(-Math.min(...players.map(p => p.z)));
     shake = 0.5;
     emitSpray(pl, 60, 2.2);
+    onEvent?.('crash', { by: pl.id, livesLeft: lives });
   }
 
   // Duo: a crashed rider comes back next to the other one
@@ -706,7 +708,7 @@ export function createRide({
     const gvy = (ahead - gh) / 0.05;
     if (!pl.airborne) {
       // Over a sharp hilltop the snow drops away faster than gravity: you fly a bit!
-      if (pl.speed > 12 && (gvy - pl.groundVy) / Math.max(dt, 0.001) < -GRAVITY * 1.1) {
+      if (pl.speed > 12 && (gvy - pl.groundVy) / Math.max(dt, 0.001) < -G * 1.1) {
         pl.airborne = true;
         pl.vy = pl.groundVy;
       } else {
@@ -720,13 +722,15 @@ export function createRide({
       pl.vy = Math.max(0, gvy) + c.jump * m.jump;
       pl.airborne = true;
       jumps++;
+      onEvent?.('jump', { by: pl.id });
     }
     pl.jumpQueued = false;
 
     if (pl.airborne) {
-      pl.vy -= GRAVITY * (pl.ability === 'float' && pl.vy < 0 ? 0.62 : 1) * dt; // floaty sleds sink slowly
+      pl.vy -= G * (pl.ability === 'float' && pl.vy < 0 ? 0.62 : 1) * dt; // floaty sleds sink slowly
       pl.alt += pl.vy * dt;
       if (pl.alt <= gh) {
+        onEvent?.('land', { by: pl.id, hard: Math.min(1, -pl.vy / 12) });
         pl.alt = gh; pl.vy = 0; pl.airborne = false; pl.squash = 0.25;
         emitSpray(pl, 14, 1.2);
       }
@@ -741,6 +745,7 @@ export function createRide({
       if (o.launch) { // ramp or snow kicker
         if (!pl.airborne && Math.abs(dx) < o.hw && Math.abs(dz) < o.hd) {
           pl.vy = o.launch(pl.speed); pl.airborne = true; pl.alt += 0.05;
+          onEvent?.('launch', { by: pl.id });
           emitSpray(pl, 20, 1.5);
         }
       } else if (o.patch) {
@@ -767,7 +772,7 @@ export function createRide({
     pl.x += pl.vx * dt;
     const gh = groundHeight(pl.x, pl.z);
     if (pl.airborne) {
-      pl.vy -= GRAVITY * dt; pl.alt += pl.vy * dt;
+      pl.vy -= G * dt; pl.alt += pl.vy * dt;
       if (pl.alt <= gh) { pl.alt = gh; pl.airborne = false; }
     } else {
       pl.alt = gh;
@@ -864,9 +869,9 @@ export function createRide({
 
       // Nameplate floats above the head; it ducks away while tumbling
       r.model.getWorldPosition(headPos);
-      headPos.y += (pl.crashed ? u.height * 0.4 : u.height * 0.62) + 0.7;
+      headPos.y += (pl.crashed ? u.height * 0.4 : u.height * 0.62) + 0.28;
       r.plate.group.position.lerp(headPos, dt > 0 ? Math.min(1, dt * 18) : 1);
-      const show = pl.sledGroup.visible && (!pl.crashed || pl.crashTime < 0.25) ? 1.5 : 0;
+      const show = pl.sledGroup.visible && (!pl.crashed || pl.crashTime < 0.25) ? 0.36 : 0;
       const sc = r.plate.group.scale.x;
       r.plate.group.scale.setScalar(sc + (show - sc) * Math.min(1, dt * 10));
       r.plate.group.visible = r.plate.group.scale.x > 0.02;
@@ -998,6 +1003,8 @@ export function createRide({
     get level() { return levelAt(this.distance); },
     get shields() { return players.filter(p => p.shield).length; },
     get onPatch() { return players.some(p => p.onPatch && !p.crashed); },
+    get grounded() { return players.some(p => !p.airborne && !p.crashed); },
+    get running() { return countdown <= 0 && lives > 0; },
     sleds: players.map(p => p.sledDef),
     dispose() {
       for (const o of decor) if (o.userData.own) disposeOwn(o);

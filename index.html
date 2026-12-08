@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Slide Rush</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Cartoon fonts: Luckiest Guy (titles and numbers), Bangers (comic POW! effects),
+       Bungee (little labels) and Fredoka (everything else, round and friendly) -->
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Bungee&family=Fredoka:wght@500;600;700&family=Luckiest+Guy&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="src/style.css" />
   <!-- The importmap tells the browser where to download Three.js (the 3D library) from. -->
   <script type="importmap">
@@ -29,12 +32,11 @@
     <div class="logo">
       <svg class="logo-icon" viewBox="0 0 48 48" aria-hidden="true">
         <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b8cff"/><stop offset="1" stop-color="#ff4fa3"/></linearGradient></defs>
-        <rect width="48" height="48" rx="14" fill="url(#lg)"/>
-        <path d="M6 36 L19 16 L26 26 L31 19 L42 36 Z" fill="#fff" opacity=".95"/>
-        <path d="M19 16 L15.5 21.5 L18 20.5 L20 22.5 L22 20 Z" fill="#cfe0ff"/>
-        <path d="M9 40 C 16 37, 30 37, 40 33" stroke="#ffd25a" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <rect x="2" y="2" width="44" height="44" rx="13" fill="url(#lg)" stroke="#1b1238" stroke-width="3"/>
+        <path d="M7 35 L19 16 L26 26 L31 19 L41 35 Z" fill="#fff" stroke="#1b1238" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M9 40 C 16 37, 30 37, 40 33" stroke="#ffd23f" stroke-width="3.4" fill="none" stroke-linecap="round"/>
       </svg>
-      <span class="logo-text">Slide<span>Rush</span></span>
+      <span class="logo-text"><span class="l1">Slide</span><span class="l2">Rush!</span></span>
     </div>
 
     <nav class="modes menu-only" aria-label="Game mode">
@@ -53,8 +55,14 @@
       </button>
     </nav>
 
-    <div class="wallet menu-only" title="Gifts collected in all your rides">
-      <span class="wallet-icon">🎁</span><b id="wallet">0</b><small>gifts</small>
+    <div class="top-right">
+      <div class="sound-toggles">
+        <button class="round-btn" id="toggle-sfx" title="Sound effects on/off">🔊</button>
+        <button class="round-btn" id="toggle-music" title="Music on/off">🎵</button>
+      </div>
+      <div class="wallet menu-only" title="Gifts collected in all your rides">
+        <span class="wallet-icon">🎁</span><b id="wallet">0</b><small>gifts</small>
+      </div>
     </div>
   </header>
 
@@ -71,6 +79,7 @@
     </div>
 
     <section class="tab-page" data-page="world">
+      <p class="world-tagline" id="world-tagline"></p>
       <div class="worlds" id="worlds"></div>
     </section>
 
@@ -135,10 +144,10 @@
 
     <button id="start">
       <span class="start-text">
-        <span class="start-label">Start ride</span>
+        <span class="start-label">Let's ride!</span>
         <span class="start-sub" id="start-sub">Snowy Mountain</span>
       </span>
-      <span class="start-arrow">→</span>
+      <span class="start-arrow">➜</span>
     </button>
     <p class="start-hint">or press <kbd>Enter</kbd></p>
   </aside>
@@ -148,14 +157,14 @@
   <!-- ================= In-game display ================= -->
   <div id="hud" class="ride-only">
     <div class="hud-left">
-      <div class="level-badge glass">
+      <div class="level-badge">
         <svg viewBox="0 0 64 64" aria-hidden="true">
           <circle class="ring-track" cx="32" cy="32" r="27"/>
           <circle class="ring-fill" id="level-ring" cx="32" cy="32" r="27"/>
         </svg>
         <div class="level-num"><small>LVL</small><b id="level">1</b></div>
       </div>
-      <div class="sled-chip glass">
+      <div class="sled-chip">
         <img id="hud-sled-img" alt="" />
         <div><b id="hud-sled">Wooden Sled</b><small id="hud-ability"></small></div>
       </div>
@@ -170,32 +179,37 @@
     </div>
 
     <div class="hud-right">
-      <div class="gauge glass">
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <defs><linearGradient id="gauge-grad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#45b3ff"/><stop offset=".6" stop-color="#7a4dff"/><stop offset="1" stop-color="#ff4fa3"/></linearGradient></defs>
-          <circle class="gauge-track" cx="60" cy="60" r="48"/>
-          <circle id="gauge-arc" class="gauge-arc" cx="60" cy="60" r="48"/>
-        </svg>
-        <div class="gauge-num"><b id="speed">0</b><small>km/h</small></div>
+      <div class="hud-stack">
+        <div class="gauge">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <defs><linearGradient id="gauge-grad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#45b3ff"/><stop offset=".6" stop-color="#7a4dff"/><stop offset="1" stop-color="#ff4fa3"/></linearGradient></defs>
+            <circle class="gauge-track" cx="60" cy="60" r="48"/>
+            <circle id="gauge-arc" class="gauge-arc" cx="60" cy="60" r="48"/>
+          </svg>
+          <div class="gauge-num"><b id="speed">0</b><small>km/h</small></div>
+        </div>
+        <div class="chip best-chip"><span class="chip-label">Best</span><b id="best">0</b><small>m</small></div>
+        <div class="chip" id="lives" hidden></div>
+        <div class="chip shield-chip" id="shield-chip" hidden><span class="chip-icon">🛡️</span><small>Shield</small></div>
       </div>
-      <div class="hud-chips">
-        <div class="chip glass" id="gift-chip"><span class="chip-icon">🎁</span><b id="gifts">0</b></div>
-        <div class="chip glass"><span class="chip-label">Best</span><b id="best">0</b><small>m</small></div>
-        <div class="chip glass" id="lives" hidden></div>
-        <div class="chip glass shield-chip" id="shield-chip" hidden><span class="chip-icon">🛡️</span><small>Shield</small></div>
+      <div class="gift-big" id="gift-chip">
+        <span class="gift-icon">🎁</span>
+        <b id="gifts">0</b>
+        <small class="gift-rec">Best <span id="gift-best">0</span></small>
       </div>
     </div>
   </div>
 
   <div id="countdown" class="ride-only"></div>
   <div id="toasts" class="ride-only"></div>
+  <div id="pow" class="ride-only"></div>
   <div id="patch-warning" class="ride-only"></div>
   <div id="confetti"></div>
 
   <div id="pause" hidden>
-    <div class="pause-card glass">
+    <div class="pause-card comic">
       <span class="eyebrow">Paused</span>
-      <h3>Take a breather</h3>
+      <h3>Take a breather!</h3>
       <div class="pause-keys" id="pause-keys"></div>
       <p>Press <kbd>P</kbd> to continue · <kbd>Esc</kbd> for the menu</p>
     </div>
@@ -205,21 +219,35 @@
 
   <!-- ================= Game over ================= -->
   <div id="gameover" hidden>
-    <div class="panel glass">
-      <div class="medal" id="medal"><span id="medal-label"></span></div>
+    <div class="panel comic">
+      <div class="medal" id="medal">
+        <div class="rays"></div>
+        <div class="ribbon"><i></i><i></i></div>
+        <div class="coin">
+          <div class="coin-face">
+            <svg class="coin-star" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8 L61.8 35.3 L91.4 38.2 L69 58 L75.6 87 L50 71.8 L24.4 87 L31 58 L8.6 38.2 L38.2 35.3 Z"/></svg>
+            <span class="coin-mark" id="medal-mark"></span>
+          </div>
+          <span class="coin-shine"></span>
+        </div>
+        <span class="medal-banner" id="medal-label"></span>
+      </div>
       <span class="eyebrow" id="go-where">Snowy Mountain</span>
       <h2 id="go-title">Wipeout!</h2>
       <div class="result"><b id="go-dist">0</b><i>m</i></div>
-      <p id="go-best" class="go-best"></p>
+      <div class="go-records">
+        <p id="go-best" class="go-best"></p>
+        <p id="go-gift-best" class="go-best"></p>
+      </div>
       <div class="go-stats">
         <div><span>Top speed</span><b id="go-speed">0</b><small>km/h</small></div>
         <div><span>Level</span><b id="go-level">1</b></div>
-        <div><span>Gifts</span><b id="go-gifts">0</b></div>
+        <div class="gift-stat"><span>Gifts</span><b id="go-gifts">0</b></div>
         <div><span>Jumps</span><b id="go-jumps">0</b></div>
       </div>
       <div class="go-buttons">
-        <button id="again" class="primary">Ride again <kbd>Enter</kbd></button>
-        <button id="to-menu" class="secondary">Menu <kbd>Esc</kbd></button>
+        <button id="again" class="btn btn-green">Ride again <kbd>Enter</kbd></button>
+        <button id="to-menu" class="btn btn-cream">Menu <kbd>Esc</kbd></button>
       </div>
     </div>
   </div>

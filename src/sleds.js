@@ -250,12 +250,24 @@ function buildHamster({ length: L, width: W }) {
   const black = toon(0x16110f, { outline: false });
   const shine = toon(0xffffff, { outline: false, emissive: 0xffffff });
   const bodyLen = L * 0.62;
-  g.add(mesh(new THREE.SphereGeometry(1, 28, 20).scale(W * 0.95 + 0.12, 0.45 * s, bodyLen), fur, 0, 0.46 * s, 0.05));
-  // light belly and chest
-  g.add(mesh(new THREE.SphereGeometry(1, 24, 16).scale(W * 0.8, 0.36 * s, bodyLen * 0.85), light, 0, 0.36 * s, -0.04));
-  // fluffy tufts on the back
-  for (let i = 0; i < 5; i++) {
-    g.add(mesh(new THREE.SphereGeometry(0.11 * s, 10, 8), fur, (i % 2 ? 1 : -1) * W * 0.35, 0.8 * s, bodyLen * (0.6 - i * 0.28)));
+  const bw = W * 0.78 + 0.12; // half-width of the body
+  // A plump, pear-shaped body: a big round bottom at the back that flows into a smaller chest
+  g.add(mesh(new THREE.SphereGeometry(1, 32, 24).scale(bw, 0.5 * s, bodyLen * 0.62), fur, 0, 0.46 * s, bodyLen * 0.3));
+  g.add(mesh(new THREE.SphereGeometry(1, 32, 24).scale(bw * 0.86, 0.46 * s, bodyLen * 0.6), fur, 0, 0.47 * s, -bodyLen * 0.32));
+  // soft cream belly that wraps up the sides a little, like a real hamster
+  g.add(mesh(new THREE.SphereGeometry(1, 28, 20).scale(bw * 0.94, 0.38 * s, bodyLen * 0.9), light, 0, 0.32 * s, 0));
+  // fluffy cheek-like fur puffs along the hips, so the outline looks soft instead of smooth
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const z = bodyLen * (0.55 - i * 0.22);
+      g.add(mesh(new THREE.SphereGeometry(0.13 * s, 14, 10).scale(0.7, 1, 1.15), fur, side * bw * (0.92 - i * 0.04), 0.5 * s, z));
+    }
+  }
+  // chubby feet poking out underneath, and tiny hands tucked under the chin
+  const footMat = toon(0xf5b8c4, { outlineColor: 0x8c3a50 });
+  for (const side of [-1, 1]) {
+    g.add(mesh(new THREE.SphereGeometry(0.1 * s, 12, 10).scale(1, 0.5, 1.4), footMat, side * bw * 0.6, 0.06, bodyLen * 0.6));
+    g.add(mesh(new THREE.SphereGeometry(0.07 * s, 12, 10).scale(1, 0.7, 1.1), footMat, side * bw * 0.35, 0.32 * s, -bodyLen * 0.86));
   }
   // head
   const head = new THREE.Group();
@@ -280,14 +292,11 @@ function buildHamster({ length: L, width: W }) {
       wh.rotation.y = side * 0.3;
       head.add(wh);
     }
-    // little front paws
-    g.add(mesh(new THREE.SphereGeometry(0.08 * s, 10, 8).scale(1, 0.6, 1.3), pink, side * W * 0.4, 0.06, -bodyLen * 0.75));
-    g.add(mesh(new THREE.SphereGeometry(0.09 * s, 10, 8).scale(1, 0.6, 1.4), pink, side * W * 0.5, 0.06, bodyLen * 0.7));
   }
   head.add(mesh(new THREE.SphereGeometry(hs * 0.1, 10, 8), pink, 0, -hs * 0.1, -hs * 1.08)); // nose
   head.add(mesh(new RoundedBoxGeometry(hs * 0.22, hs * 0.18, hs * 0.05, 2, 0.01), toon(0xffffff, { outlineColor: 0x888888 }), 0, -hs * 0.55, -hs * 1.0)); // teeth
-  g.add(mesh(new THREE.SphereGeometry(0.06 * s, 10, 8), pink, 0, 0.3 * s, bodyLen + 0.05)); // tail
-  g.userData.deckTop = 0.82 * s;
+  g.add(mesh(new THREE.SphereGeometry(0.07 * s, 10, 8), light, 0, 0.42 * s, bodyLen * 0.92)); // tiny stubby tail
+  g.userData.deckTop = 0.9 * s;
   g.userData.head = head;
   return g;
 }

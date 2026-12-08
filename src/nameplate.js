@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toon } from './toon.js';
 
-export const PLATE_FONT = '800 104px "Bricolage Grotesque", "Inter", sans-serif';
+export const PLATE_FONT = '400 108px "Luckiest Guy", "Fredoka", sans-serif';
 const PLATE_H = 0.24; // height of the plate in meters
 
 function lighten(hex, amt) {
@@ -24,6 +24,11 @@ function drawName(name, color) {
   const shape = () => { g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, r); };
 
   // background: a bright gradient in the rider's color
+  // thick cartoon outline around the plate
+  shape();
+  g.lineWidth = 8;
+  g.strokeStyle = '#1b1238';
+  g.stroke();
   shape();
   const grad = g.createLinearGradient(0, 0, w, h);
   grad.addColorStop(0, lighten(color, 0.14));
@@ -52,11 +57,12 @@ function drawName(name, color) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.lineJoin = 'round';
-  g.lineWidth = 12;
-  g.strokeStyle = 'rgba(10,20,60,0.35)';
-  g.strokeText(name, w / 2, h / 2 + 6);
+  g.lineWidth = 20;
+  g.strokeStyle = '#1b1238';
+  g.strokeText(name, w / 2, h / 2 + 16);
+  g.strokeText(name, w / 2, h / 2 + 10);
   g.fillStyle = '#ffffff';
-  g.fillText(name, w / 2, h / 2 + 6);
+  g.fillText(name, w / 2, h / 2 + 10);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
