@@ -1012,6 +1012,7 @@ function loop() {
     const s = e >= 1 ? 1 : 1 + Math.sin(e * Math.PI * 2.5) * (1 - e) * 0.35 - (1 - e) * 0.6;
     pv.group.scale.setScalar(Math.max(0.05, s));
     pv.group.rotation.y = pv.group.userData.baseRot + Math.sin(t * 0.8) * 0.12;
+    pv.group.children[0].userData.animate?.(t);
   }
   outline.render(scene, camera);
   requestAnimationFrame(loop);

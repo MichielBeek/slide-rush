@@ -837,6 +837,7 @@ export function createRide({
     pl.sledGroup.rotation.x += (pitch - pl.sledGroup.rotation.x) * Math.min(1, dt * 12);
     pl.squash = Math.max(0, pl.squash - dt);
     // animal sleds nod their heads as they go
+    pl.sled.userData.animate?.(time); // rippling carpet, wagging tail...
     const sh = pl.sled.userData.head;
     if (sh) sh.rotation.x = Math.sin(time * 9) * 0.06 + (pl.airborne ? -0.25 : 0);
     pl.sledGroup.scale.set(1 + pl.squash * 0.3, 1 - pl.squash * 0.5, 1);

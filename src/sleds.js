@@ -18,9 +18,10 @@ export const SLEDS = [
   { id: 'ironing', name: 'Ironing Board', desc: 'Long and super fast, but hard to turn.', speed: 1.1, steer: 0.82, jump: 0.95, surface: { snow: 1.04, sand: 1.0, junk: 0.95 }, build: buildIroningBoard },
   { id: 'hamster', name: 'Hamster', desc: 'A giant fluffy friend. Pulls in gifts like a magnet!', speed: 0.97, steer: 1.05, jump: 1.1, surface: { snow: 1.0, sand: 1.0, junk: 1.0 }, ability: 'magnet', build: buildHamster },
   { id: 'unicorn', name: 'Pool Unicorn', desc: 'Bouncy! Floats long in the air.', speed: 0.98, steer: 1.0, jump: 1.14, surface: { snow: 0.98, sand: 1.04, junk: 0.95 }, ability: 'float', build: buildUnicorn },
-  { id: 'cardoor', name: 'Car Door', desc: 'Built for the junkyard. Solid steel.', speed: 1.04, steer: 0.92, jump: 0.92, surface: { snow: 0.95, sand: 0.95, junk: 1.12 }, build: buildCarDoor },
-  { id: 'lid', name: 'Trash Can Lid', desc: 'Tiny and twitchy: the sharpest steering of all.', speed: 0.95, steer: 1.25, jump: 1.0, surface: { snow: 1.02, sand: 0.95, junk: 1.06 }, build: buildLid },
-  { id: 'duck', name: 'Rubber Duck', desc: 'Never slips: ice, oil and quicksand can’t stop it.', speed: 1.0, steer: 1.0, jump: 1.0, surface: { snow: 1.0, sand: 1.0, junk: 1.0 }, ability: 'grip', build: buildDuck },
+  { id: 'door', name: 'Front Door', desc: 'A sturdy wooden front door. Rumbles over scrap.', speed: 1.04, steer: 0.92, jump: 0.92, surface: { snow: 0.95, sand: 0.95, junk: 1.12 }, build: buildFrontDoor },
+  { id: 'lid', name: 'Trash Can', desc: 'A rolling metal bin: the sharpest steering of all.', speed: 0.95, steer: 1.25, jump: 1.0, surface: { snow: 1.02, sand: 0.95, junk: 1.06 }, build: buildTrashCan },
+  { id: 'kitten', name: 'Kitten', desc: 'Never slips: ice, oil and quicksand can’t stop her.', speed: 1.0, steer: 1.0, jump: 1.0, surface: { snow: 1.0, sand: 1.0, junk: 1.0 }, ability: 'grip', build: buildKitten },
+  { id: 'dogbed', name: 'Dog Cushion', desc: 'Big, soft and cosy. Bounces a little higher.', speed: 0.96, steer: 1.02, jump: 1.08, surface: { snow: 1.04, sand: 1.06, junk: 0.92 }, build: buildDogBed },
 ];
 export const sledById = id => SLEDS.find(s => s.id === id) || SLEDS[0];
 
@@ -38,38 +39,109 @@ export const fit = m => (m >= 1.08 ? 3 : m >= 0.98 ? 2 : 1);
 
 const DS = THREE.DoubleSide;
 const out = c => new THREE.Color(c).multiplyScalar(0.35).getHex();
+const UP = new THREE.Vector3(0, 1, 0);
+
+// A rounded limb (capsule) running from point a to point b
+function limb(a, b, r, mat) {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const m = mesh(new THREE.CapsuleGeometry(r, dir.length(), 6, 12), mat);
+  m.position.copy(a).addScaledVector(dir, 0.5);
+  m.quaternion.setFromUnitVectors(UP, dir.normalize());
+  return m;
+}
+
+// A little paw with four claws, pointing along dir (a direction on the ground)
+function paw(pos, dir, r, padMat, clawMat) {
+  const p = new THREE.Group();
+  p.position.copy(pos);
+  p.rotation.y = Math.atan2(dir.x, dir.z);
+  p.add(mesh(new THREE.SphereGeometry(r, 14, 10).scale(1, 0.55, 1.25), padMat));
+  for (let i = 0; i < 4; i++) {
+    p.add(mesh(new THREE.SphereGeometry(r * 0.28, 8, 6), padMat, (i - 1.5) * r * 0.42, r * 0.12, r * 1.0)); // toes
+    const claw = mesh(new THREE.ConeGeometry(r * 0.13, r * 0.6, 6), clawMat, (i - 1.5) * r * 0.42, r * 0.05, r * 1.4);
+    claw.rotation.x = Math.PI / 2 + 0.35; // pointing forward and a bit down
+    p.add(claw);
+  }
+  return p;
+}
 
 // ---------------------------------------------------------------------
-//  Magic carpet: a wavy rug with golden tassels
+//  Magic carpet: a thick Persian rug with an ornate pattern, fringe and gold tassels.
+//  It ripples gently, as if it really flies.
 // ---------------------------------------------------------------------
 let carpetTex = null;
 function buildCarpet({ length: L, width: W }) {
-  carpetTex ??= makeTexture(128, 256, (c, w, h) => {
-    c.fillStyle = '#b8323a'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#f2c14e'; c.lineWidth = 10; c.strokeRect(8, 8, w - 16, h - 16);
-    c.strokeStyle = '#1f4e8c'; c.lineWidth = 5; c.strokeRect(22, 22, w - 44, h - 44);
-    const diamond = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r * 0.7, y); c.lineTo(x, y + r); c.lineTo(x - r * 0.7, y); c.fill(); };
-    for (let y = 58; y < h - 40; y += 48) { diamond(w / 2, y, 22, '#f2c14e'); diamond(w / 2, y, 11, '#1f4e8c'); }
-    c.fillStyle = '#f7e1a1';
-    for (let y = 40; y < h - 30; y += 24) { c.fillRect(32, y, 5, 5); c.fillRect(w - 37, y, 5, 5); }
+  carpetTex ??= makeTexture(256, 512, (c, w, h) => {
+    const red = '#a8232f', deep = '#6e1020', gold = '#f2c14e', blue = '#1f4e8c', cream = '#f7e1a1', teal = '#2a8c8c';
+    c.fillStyle = red; c.fillRect(0, 0, w, h);
+    // fine woven texture
+    for (let i = 0; i < 2600; i++) { c.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`; c.fillRect(Math.random() * w, Math.random() * h, 2, 1); }
+    // borders: gold, then a blue band with little gold diamonds, then gold again
+    c.fillStyle = gold; c.fillRect(6, 6, w - 12, h - 12);
+    c.fillStyle = blue; c.fillRect(14, 14, w - 28, h - 28);
+    c.fillStyle = gold;
+    for (let y = 26; y < h - 20; y += 18) { for (const x of [20, w - 20]) { c.beginPath(); c.moveTo(x, y - 6); c.lineTo(x + 4, y); c.lineTo(x, y + 6); c.lineTo(x - 4, y); c.fill(); } }
+    for (let x = 34; x < w - 30; x += 18) { for (const y of [20, h - 20]) { c.beginPath(); c.moveTo(x - 6, y); c.lineTo(x, y - 4); c.lineTo(x + 6, y); c.lineTo(x, y + 4); c.fill(); } }
+    c.fillStyle = gold; c.fillRect(28, 28, w - 56, h - 56);
+    c.fillStyle = red; c.fillRect(32, 32, w - 64, h - 64);
+    const diamond = (x, y, rx, ry, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(x, y - ry); c.lineTo(x + rx, y); c.lineTo(x, y + ry); c.lineTo(x - rx, y); c.fill(); };
+    // the big centre medallion
+    diamond(w / 2, h / 2, 84, 150, deep);
+    diamond(w / 2, h / 2, 74, 136, gold);
+    diamond(w / 2, h / 2, 64, 120, blue);
+    diamond(w / 2, h / 2, 40, 76, red);
+    diamond(w / 2, h / 2, 22, 40, gold);
+    diamond(w / 2, h / 2, 10, 18, teal);
+    for (const dy of [-1, 1]) { diamond(w / 2, h / 2 + dy * 170, 20, 26, gold); diamond(w / 2, h / 2 + dy * 170, 9, 12, blue); }
+    // corner pieces
+    for (const [x, y] of [[32, 32], [w - 32, 32], [32, h - 32], [w - 32, h - 32]]) {
+      c.fillStyle = blue; c.beginPath(); c.arc(x, y, 34, 0, Math.PI * 2); c.fill();
+      c.fillStyle = gold; c.beginPath(); c.arc(x, y, 22, 0, Math.PI * 2); c.fill();
+      c.fillStyle = red; c.beginPath(); c.arc(x, y, 12, 0, Math.PI * 2); c.fill();
+    }
+    // little cream flowers scattered on the field
+    c.fillStyle = cream;
+    for (let y = 60; y < h - 50; y += 34) for (const x of [56, w - 56]) {
+      for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2; c.beginPath(); c.arc(x + Math.cos(a) * 5, y + Math.sin(a) * 5, 3.2, 0, Math.PI * 2); c.fill(); }
+    }
   });
   const g = new THREE.Group();
-  const geo = new THREE.PlaneGeometry(W * 1.35, L * 1.05, 6, 24);
+  const cw = W * 1.35, cl = L * 1.05;
+  const geo = new THREE.PlaneGeometry(cw, cl, 8, 28);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const z = pos.getZ(i);
-    const curl = z < -L * 0.38 ? (-L * 0.38 - z) * 0.55 : 0; // the front curls up
-    pos.setY(i, 0.025 * Math.sin(z * 5 + pos.getX(i) * 2) + curl * curl * 2.2);
+  const base = Float32Array.from(pos.array);
+  const shapeIt = t => {
+    for (let i = 0; i < pos.count; i++) {
+      const x = base[i * 3], z = base[i * 3 + 2];
+      const curl = z < -cl * 0.36 ? (-cl * 0.36 - z) * 0.55 : 0; // the front curls up
+      pos.setY(i, 0.028 * Math.sin(z * 5 - t * 6 + x * 2) + curl * curl * 2.2 + 0.012 * Math.sin(x * 9 + t * 4));
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+  shapeIt(0);
+  const top = mesh(geo, toon(0xffffff, { map: carpetTex, side: DS, outlineColor: 0x4a0f14 }), 0, 0.13, 0);
+  const under = mesh(geo, toon(0x5a0e18, { side: DS, outline: false }), 0, 0.105, 0); // gives the rug some thickness
+  g.add(under, top);
+  // cream fringe on both short ends, and fat golden tassels on the corners
+  const fringe = toon(0xf7e8c4, { outline: false });
+  const gold = toon(0xf2c14e, { outlineColor: 0x6b4a00 });
+  for (const end of [-1, 1]) {
+    for (let i = 0; i <= 16; i++) {
+      const x = -cw / 2 + (i / 16) * cw;
+      const f = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.09, 4), fringe, x, end > 0 ? 0.12 : 0.2, end * (cl / 2 + 0.04));
+      f.rotation.x = Math.PI / 2;
+      g.add(f);
+    }
   }
-  geo.computeVertexNormals();
-  g.add(mesh(geo, toon(0xffffff, { map: carpetTex, side: DS, outlineColor: 0x4a0f14 }), 0, 0.12, 0));
-  const gold = toon(0xf2c14e, { outline: false });
-  for (let i = 0; i <= 6; i++) {
-    const x = -W * 0.62 + (i / 6) * W * 1.24;
-    g.add(mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.1, 5), gold, x, 0.11, L * 0.55));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const y = sz < 0 ? 0.24 : 0.12;
+    g.add(mesh(new THREE.SphereGeometry(0.035, 10, 8), gold, sx * cw / 2, y, sz * cl / 2));
+    g.add(mesh(new THREE.ConeGeometry(0.035, 0.12, 8), gold, sx * cw / 2, y - 0.07, sz * cl / 2));
   }
-  g.userData.deckTop = 0.14;
+  g.userData.deckTop = 0.15;
+  g.userData.animate = t => shapeIt(t);
   return g;
 }
 
@@ -263,11 +335,18 @@ function buildHamster({ length: L, width: W }) {
       g.add(mesh(new THREE.SphereGeometry(0.13 * s, 14, 10).scale(0.7, 1, 1.15), fur, side * bw * (0.92 - i * 0.04), 0.5 * s, z));
     }
   }
-  // chubby feet poking out underneath, and tiny hands tucked under the chin
+  // four short legs stretched out front and back (superhero style!) with pink paws and little white claws
   const footMat = toon(0xf5b8c4, { outlineColor: 0x8c3a50 });
+  const clawMat = toon(0xfffaf0, { outlineColor: 0x3a2a20, thickness: 0.003 });
   for (const side of [-1, 1]) {
-    g.add(mesh(new THREE.SphereGeometry(0.1 * s, 12, 10).scale(1, 0.5, 1.4), footMat, side * bw * 0.6, 0.06, bodyLen * 0.6));
-    g.add(mesh(new THREE.SphereGeometry(0.07 * s, 12, 10).scale(1, 0.7, 1.1), footMat, side * bw * 0.35, 0.32 * s, -bodyLen * 0.86));
+    const fa = new THREE.Vector3(side * bw * 0.6, 0.2 * s, -bodyLen * 0.78);
+    const fb = new THREE.Vector3(side * bw * 0.8, 0.09, -bodyLen * 1.02);
+    g.add(limb(fa, fb, 0.095 * s, fur));
+    g.add(paw(fb, new THREE.Vector3(side * 0.35, 0, -1), 0.1 * s, footMat, clawMat));
+    const ba = new THREE.Vector3(side * bw * 0.68, 0.22 * s, bodyLen * 0.68);
+    const bb = new THREE.Vector3(side * bw * 0.84, 0.08, bodyLen * 0.98);
+    g.add(limb(ba, bb, 0.105 * s, fur));
+    g.add(paw(bb, new THREE.Vector3(side * 0.4, 0, 1), 0.115 * s, footMat, clawMat));
   }
   // head
   const head = new THREE.Group();
@@ -351,86 +430,315 @@ function buildUnicorn({ length: L, width: W }) {
 }
 
 // ---------------------------------------------------------------------
-//  A car door lying flat, window and mirror included
+//  A wooden front door lying flat: raised panels, a little window,
+//  brass knob, letterbox and house number
 // ---------------------------------------------------------------------
-function buildCarDoor({ length: L, width: W }) {
+let doorTex = null, numberTex = null;
+function buildFrontDoor({ length: L, width: W }) {
+  doorTex ??= makeTexture(128, 256, (c, w, h) => {
+    c.fillStyle = '#2f7d5a'; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60; i++) { // painted wood grain
+      c.strokeStyle = `rgba(0,30,15,${0.06 + Math.random() * 0.08})`;
+      c.lineWidth = 1 + Math.random() * 2;
+      const x = Math.random() * w;
+      c.beginPath(); c.moveTo(x, 0); c.bezierCurveTo(x + 6, h * 0.3, x - 6, h * 0.6, x + 3, h); c.stroke();
+    }
+  });
+  numberTex ??= makeTexture(128, 64, (c, w, h) => {
+    c.fillStyle = '#f2c14e'; c.beginPath(); c.ellipse(w / 2, h / 2, w / 2 - 3, h / 2 - 3, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#6b4a00'; c.lineWidth = 4; c.stroke();
+    c.fillStyle = '#3a2a00'; c.font = '700 42px "Fredoka", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('12', w / 2, h / 2 + 2);
+  });
   const g = new THREE.Group();
-  const paint = toon(0x2bb3a0, { outlineColor: 0x0d4a42 });
-  const dw = W * 1.35, dl = L * 1.05;
-  g.add(mesh(new RoundedBoxGeometry(dw, 0.12, dl * 0.62, 3, 0.04), paint, 0, 0.08, dl * 0.19));
-  // window frame and glass toward the front
-  const chrome = toon(0xd9e2ec, { outlineColor: 0x4b5566 });
-  const frameL = dl * 0.38;
-  for (const s of [-1, 1]) g.add(mesh(new RoundedBoxGeometry(0.05, 0.06, frameL, 2, 0.02), chrome, s * (dw / 2 - 0.03), 0.06, -dl * 0.31));
-  g.add(mesh(new RoundedBoxGeometry(dw, 0.06, 0.05, 2, 0.02), chrome, 0, 0.06, -dl / 2 + 0.02));
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(dw - 0.1, 0.02, frameL - 0.05), toon(0xa8dcff, { opacity: 0.7, emissive: 0x16344a }));
-  glass.position.set(0, 0.05, -dl * 0.31);
+  const dw = W * 1.3, dl = L * 1.08, th = 0.08, y0 = 0.08;
+  const top = y0 + th / 2;
+  const paint = toon(0xffffff, { map: doorTex, outlineColor: 0x0d3a26 });
+  const panelMat = toon(0x3d9a70, { outlineColor: 0x0d3a26, thickness: 0.003 });
+  const brass = toon(0xf2c14e, { outlineColor: 0x6b4a00, emissive: 0x2a1c00 });
+  g.add(mesh(new RoundedBoxGeometry(dw, th, dl, 3, 0.02), paint, 0, y0, 0));
+  // a white frame strip around the edge
+  const trim = toon(0xf4efe6, { outlineColor: 0x6a6458, thickness: 0.003 });
+  for (const sx of [-1, 1]) g.add(mesh(new RoundedBoxGeometry(0.04, 0.03, dl - 0.02, 2, 0.01), trim, sx * (dw / 2 - 0.02), top + 0.005, 0));
+  // raised panels at the back half
+  for (const sx of [-1, 1]) g.add(mesh(new RoundedBoxGeometry(dw * 0.34, 0.025, dl * 0.32, 2, 0.01), panelMat, sx * dw * 0.21, top + 0.01, dl * 0.27));
+  // window with four panes near the front
+  const winL = dl * 0.26, winW = dw * 0.72, wz = -dl * 0.3;
+  g.add(mesh(new RoundedBoxGeometry(winW + 0.05, 0.03, winL + 0.05, 2, 0.01), trim, 0, top + 0.008, wz));
+  const glass = mesh(new THREE.BoxGeometry(winW, 0.012, winL), toon(0x9fdcff, { emissive: 0x1a4a66, outline: false }), 0, top + 0.026, wz);
   g.add(glass);
-  g.add(mesh(new RoundedBoxGeometry(0.22, 0.04, 0.06, 2, 0.02), chrome, dw * 0.25, 0.16, dl * 0.05)); // handle
-  const mirror = mesh(new RoundedBoxGeometry(0.22, 0.12, 0.08, 2, 0.04), paint, dw / 2 + 0.1, 0.12, -dl * 0.1);
-  g.add(mirror);
-  g.add(mesh(new THREE.PlaneGeometry(0.17, 0.08).rotateY(Math.PI / 2), toon(0xcfe8ff, { outline: false }), dw / 2 + 0.215, 0.12, -dl * 0.1));
-  // rust spots
-  const rust = toon(0xa0522d, { outline: false });
-  for (const [x, z, r] of [[-0.15, 0.35, 0.07], [0.12, 0.5, 0.05], [-0.05, 0.1, 0.04]]) {
-    g.add(mesh(new THREE.CircleGeometry(r * Math.max(1, W * 1.8), 10).rotateX(-Math.PI / 2), rust, x * dw, 0.142, z * dl));
-  }
-  g.userData.deckTop = 0.15;
+  g.add(mesh(new THREE.BoxGeometry(0.025, 0.02, winL), trim, 0, top + 0.03, wz));
+  g.add(mesh(new THREE.BoxGeometry(winW, 0.02, 0.025), trim, 0, top + 0.03, wz));
+  g.add(mesh(new THREE.PlaneGeometry(winW * 0.3, 0.025).rotateX(-Math.PI / 2).rotateY(0.6), toon(0xffffff, { emissive: 0xffffff, outline: false }), -winW * 0.22, top + 0.034, wz - winL * 0.18)); // glint
+  // brass letterbox, house number and doorknob
+  g.add(mesh(new RoundedBoxGeometry(dw * 0.4, 0.02, 0.07, 2, 0.01), brass, 0, top + 0.012, -dl * 0.06));
+  g.add(mesh(new THREE.BoxGeometry(dw * 0.3, 0.01, 0.015), toon(0x2a1c00, { outline: false }), 0, top + 0.023, -dl * 0.06));
+  const num = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.08), toon(0xffffff, { map: numberTex, outline: false, side: DS }));
+  num.rotation.x = -Math.PI / 2;
+  num.position.set(0, top + 0.012, -dl * 0.13);
+  g.add(num);
+  g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 12), brass, dw * 0.38, top + 0.02, dl * 0.04));
+  g.add(mesh(new THREE.SphereGeometry(0.045, 12, 10), brass, dw * 0.38, top + 0.06, dl * 0.04));
+  // dark hinges on the other side
+  for (const z of [-0.32, 0, 0.32]) g.add(mesh(new THREE.BoxGeometry(0.03, 0.05, 0.1), toon(0x2a2d33), -dw / 2 - 0.005, y0, z * dl));
+  g.userData.deckTop = top + 0.03;
   return g;
 }
 
 // ---------------------------------------------------------------------
-//  Trash can lid, upside down like a saucer
+//  A galvanized metal trash can lying on its side, lid at the front
 // ---------------------------------------------------------------------
-function buildLid({ length: L, width: W }) {
+function buildTrashCan({ length: L, width: W }) {
   const g = new THREE.Group();
-  const R = Math.max(L * 0.52, W * 0.85);
-  const metal = toon(0xaeb8c4, { outlineColor: 0x3b4450 });
-  const pts = [new THREE.Vector2(0, 0.04), new THREE.Vector2(R * 0.6, 0.06), new THREE.Vector2(R * 0.92, 0.12), new THREE.Vector2(R, 0.18), new THREE.Vector2(R * 1.03, 0.17)];
-  g.add(mesh(new THREE.LatheGeometry(pts, 40), toon(0xaeb8c4, { outlineColor: 0x3b4450, side: DS })));
-  for (const r of [0.35, 0.7]) {
-    const ring = mesh(new THREE.TorusGeometry(R * r, 0.015, 6, 48), metal, 0, 0.05 + r * 0.03, 0);
-    ring.rotation.x = Math.PI / 2;
-    g.add(ring);
+  const R = W * 0.58 + 0.06, len = L * 0.92;
+  const metal = toon(0xb9c3cc, { outlineColor: 0x3b4450 });
+  const ridge = toon(0x9aa5b0, { outlineColor: 0x3b4450, thickness: 0.003 });
+  const dark = toon(0x2e333a, { outline: false });
+  const can = new THREE.Group();
+  can.position.y = R;
+  g.add(can);
+  // the can body, with wavy ribs pressed into the middle part (like a real galvanized bin)
+  const bodyGeo = new THREE.CylinderGeometry(R, R * 0.9, len, 48, 12);
+  const bp = bodyGeo.attributes.position;
+  for (let i = 0; i < bp.count; i++) {
+    const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+    if (Math.abs(y) < len * 0.17) {
+      const a = Math.atan2(z, x);
+      const k = 1 + 0.035 * Math.cos(a * 16);
+      bp.setX(i, x * k); bp.setZ(i, z * k);
+    }
   }
-  // dents and a sticker
-  g.add(mesh(new THREE.CircleGeometry(R * 0.2, 20).rotateX(-Math.PI / 2), toon(0xffd23f, { outline: false }), R * 0.3, 0.065, R * 0.25));
-  g.userData.deckTop = 0.08;
+  bodyGeo.computeVertexNormals();
+  const body = mesh(bodyGeo, metal);
+  body.rotation.x = -Math.PI / 2; // lying down: the wide open top points forward (-z)
+  can.add(body);
+  // the classic ridges around the can
+  for (const z of [-0.3, -0.22, 0.22, 0.3]) {
+    can.add(mesh(new THREE.TorusGeometry(R * (1 - (z + 0.5) * 0.1) + 0.01, 0.02, 8, 40), ridge, 0, 0, z * len));
+  }
+  // rolled rim and a domed lid with a handle
+  const rimF = mesh(new THREE.TorusGeometry(R + 0.015, 0.03, 10, 40), metal, 0, 0, -len / 2);
+  can.add(rimF);
+  const lid = mesh(new THREE.SphereGeometry(R + 0.04, 32, 12, 0, Math.PI * 2, 0, Math.PI * 0.3), metal, 0, 0, -len / 2 + R * 0.62);
+  lid.rotation.x = -Math.PI / 2;
+  can.add(lid);
+  for (const r of [0.45, 0.75]) can.add(mesh(new THREE.TorusGeometry((R + 0.04) * r, 0.012, 6, 32), ridge, 0, 0, -len / 2 - 0.04 - (1 - r) * 0.12));
+  const handle = mesh(new THREE.TorusGeometry(0.1, 0.02, 8, 16, Math.PI), dark, 0, 0, -len / 2 - 0.2);
+  handle.rotation.y = Math.PI / 2;
+  can.add(handle);
+  // side handles and the bottom rim
+  for (const sx of [-1, 1]) {
+    const h = mesh(new THREE.TorusGeometry(0.07, 0.016, 8, 14, Math.PI), dark, sx * (R + 0.01), 0, -len * 0.38);
+    h.rotation.set(0, 0, sx * -Math.PI / 2);
+    can.add(h);
+  }
+  can.add(mesh(new THREE.TorusGeometry(R * 0.9 + 0.01, 0.025, 8, 36), ridge, 0, 0, len / 2));
+  // a few dents and a smiley sticker, and a banana peel stuck on the side
+  for (const [a, z] of [[0.8, 0.1], [2.4, -0.15], [4.0, 0.25]]) {
+    const d = mesh(new THREE.CircleGeometry(0.06, 12), toon(0x8d97a2, { outline: false }), Math.cos(a) * (R + 0.003), Math.sin(a) * (R + 0.003), z * len);
+    d.lookAt(Math.cos(a) * 5, Math.sin(a) * 5 + R, z * len);
+    can.add(d);
+  }
+  const sticker = mesh(new THREE.CircleGeometry(0.09, 20), toon(0xffd23f, { outlineColor: 0x6b4a00 }), R * 0.72, R * 0.72, len * 0.08);
+  sticker.lookAt(R * 5, R * 5 + R, len * 0.08);
+  can.add(sticker);
+  const peel = new THREE.Group();
+  peel.position.set(-R * 0.75, R * 0.66, len * 0.15);
+  const yellow = toon(0xffe05a, { outlineColor: 0x7a5a00 });
+  for (let i = 0; i < 3; i++) {
+    const strip = mesh(new THREE.CapsuleGeometry(0.025, 0.14, 4, 8), yellow, 0, 0, 0);
+    strip.rotation.z = -0.9 + i * 0.9;
+    strip.translateY(0.07);
+    peel.add(strip);
+  }
+  can.add(peel);
+  g.userData.deckTop = R * 2 - 0.02;
   return g;
 }
 
 // ---------------------------------------------------------------------
-//  Giant rubber duck
+//  A cute ginger tabby kitten lying down, so you can ride on her back
 // ---------------------------------------------------------------------
-function buildDuck({ length: L, width: W }) {
+let tabbyTex = null;
+function buildKitten({ length: L, width: W }) {
+  tabbyTex ??= makeTexture(64, 256, (c, w, h) => {
+    c.fillStyle = '#f2a44e'; c.fillRect(0, 0, w, h);
+    for (let y = 6; y < h; y += 21) { // soft wavy stripes
+      c.fillStyle = '#c8682a';
+      c.beginPath();
+      for (let x = 0; x <= w; x += 4) c.lineTo(x, y + Math.sin(x * 0.2 + y) * 3);
+      for (let x = w; x >= 0; x -= 4) c.lineTo(x, y + 8 + Math.sin(x * 0.25 + y) * 2);
+      c.fill();
+    }
+    for (let i = 0; i < 500; i++) { // fluffy fur strands
+      c.fillStyle = Math.random() < 0.5 ? `rgba(255,225,170,${Math.random() * 0.35})` : `rgba(150,70,20,${Math.random() * 0.2})`;
+      c.fillRect(Math.random() * w, Math.random() * h, 1, 3 + Math.random() * 3);
+    }
+  });
   const g = new THREE.Group();
   const s = Math.min(1.15, Math.max(0.8, L / 1.6));
-  const yellow = toon(0xffd23f, { outlineColor: 0x8a5a00 });
-  const orange = toon(0xff8a1f, { outlineColor: 0x7a3300 });
-  const bodyLen = L * 0.6;
-  g.add(mesh(new THREE.SphereGeometry(1, 28, 20).scale(W * 0.95 + 0.12, 0.42 * s, bodyLen), yellow, 0, 0.4 * s, 0.05));
-  // tail sticking up at the back
-  const tail = mesh(new THREE.ConeGeometry(0.22 * s, 0.4 * s, 16), yellow, 0, 0.62 * s, bodyLen * 0.95);
-  tail.rotation.x = 0.9;
-  g.add(tail);
-  // wings
+  const fur = toon(0xffffff, { map: tabbyTex, outlineColor: 0x6a3410 });
+  const orange = toon(0xf2a44e, { outlineColor: 0x6a3410 });
+  const white = toon(0xfff8ef, { outlineColor: 0x8a6a50 });
+  const pink = toon(0xffa3b5, { outlineColor: 0x8c3a50 });
+  const stripe = toon(0xc8682a, { outline: false });
+  const bodyLen = L * 0.58;
+  const bw = W * 0.7 + 0.1;
+  // body: a sphere turned so its stripes wrap around her like rings
+  const bodyGeo = new THREE.SphereGeometry(1, 36, 28);
+  bodyGeo.rotateX(Math.PI / 2);
+  bodyGeo.scale(bw, 0.4 * s, bodyLen);
+  g.add(mesh(bodyGeo, fur, 0, 0.42 * s, 0.05));
+  // cream belly and chest
+  g.add(mesh(new THREE.SphereGeometry(1, 24, 18).scale(bw * 0.86, 0.28 * s, bodyLen * 0.85), white, 0, 0.24 * s, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.3 * s, 20, 16).scale(1.1, 1, 0.8), white, 0, 0.42 * s, -bodyLen * 0.85));
+  // round back legs (haunches) with white back paws
   for (const side of [-1, 1]) {
-    const wing = mesh(new THREE.SphereGeometry(1, 16, 12).scale(0.08, 0.2 * s, bodyLen * 0.55), yellow, side * (W * 0.95 + 0.1), 0.5 * s, 0.1);
-    wing.rotation.x = -0.2;
-    g.add(wing);
+    const hg = new THREE.SphereGeometry(0.3 * s, 20, 16);
+    hg.rotateX(Math.PI / 2);
+    hg.scale(0.75, 1, 1.25);
+    g.add(mesh(hg, fur, side * bw * 0.78, 0.32 * s, bodyLen * 0.5));
+    g.add(mesh(new THREE.SphereGeometry(0.09 * s, 12, 10).scale(1, 0.55, 1.5), white, side * bw * 0.9, 0.05, bodyLen * 0.18));
   }
+  // front legs stretched forward, ending in white mittens with little toes
+  for (const side of [-1, 1]) {
+    const a = new THREE.Vector3(side * bw * 0.45, 0.2 * s, -bodyLen * 0.62);
+    const b = new THREE.Vector3(side * bw * 0.48, 0.08, -bodyLen * 1.12);
+    g.add(limb(a, b, 0.075 * s, orange));
+    g.add(mesh(new THREE.SphereGeometry(0.095 * s, 14, 10).scale(1, 0.6, 1.3), white, b.x, 0.07, b.z - 0.04));
+    for (let i = 0; i < 3; i++) g.add(mesh(new THREE.SphereGeometry(0.03 * s, 8, 6), white, b.x + (i - 1) * 0.05 * s, 0.1, b.z - 0.12 * s));
+  }
+  // head
   const head = new THREE.Group();
-  head.position.set(0, 0.95 * s, -bodyLen - 0.05);
+  head.position.set(0, 0.74 * s, -bodyLen - 0.02);
   g.add(head);
-  const hs = 0.32 * s;
-  head.add(mesh(new THREE.SphereGeometry(hs, 24, 18), yellow));
-  const beak = mesh(new THREE.SphereGeometry(hs * 0.55, 16, 12).scale(1.2, 0.45, 1.1), orange, 0, -hs * 0.2, -hs * 0.9);
-  g.add(mesh(new THREE.CylinderGeometry(hs * 0.7, hs * 0.85, 0.3 * s, 16), yellow, 0, 0.72 * s, -bodyLen + 0.05)); // neck
-  head.add(beak);
+  const hs = 0.33 * s;
+  head.add(mesh(new THREE.SphereGeometry(hs, 30, 22).scale(1.15, 0.95, 1), orange));
   for (const side of [-1, 1]) {
-    head.add(mesh(new THREE.SphereGeometry(hs * 0.2, 12, 10), toon(0xffffff, { outlineColor: 0x333333 }), side * hs * 0.45, hs * 0.25, -hs * 0.75));
-    head.add(mesh(new THREE.SphereGeometry(hs * 0.11, 10, 8), toon(0x111111, { outline: false }), side * hs * 0.47, hs * 0.27, -hs * 0.92));
+    head.add(mesh(new THREE.SphereGeometry(hs * 0.42, 16, 12).scale(1.1, 0.85, 0.9), orange, side * hs * 0.72, -hs * 0.32, -hs * 0.15)); // fluffy cheeks
+    head.add(mesh(new THREE.SphereGeometry(hs * 0.3, 16, 12), white, side * hs * 0.2, -hs * 0.36, -hs * 0.8)); // muzzle
   }
+  head.add(mesh(new THREE.SphereGeometry(hs * 0.2, 12, 10), white, 0, -hs * 0.55, -hs * 0.7)); // chin
+  head.add(mesh(new THREE.SphereGeometry(hs * 0.1, 12, 10).scale(1.3, 0.8, 0.8), pink, 0, -hs * 0.17, -hs * 1.02)); // nose
+  // the "M" stripes on her forehead
+  for (const [x, rz, len] of [[-0.18, 0.3, 0.3], [0, 0, 0.36], [0.18, -0.3, 0.3]]) {
+    const st = mesh(new THREE.CapsuleGeometry(hs * 0.04, hs * len, 4, 6), stripe, x * hs, hs * 0.55, -hs * 0.8);
+    st.rotation.set(-0.7, 0, rz);
+    head.add(st);
+  }
+  // big green eyes with slit pupils
+  const eyes = [];
+  for (const side of [-1, 1]) {
+    const e = new THREE.Group();
+    e.position.set(side * hs * 0.4, hs * 0.08, -hs * 0.83);
+    e.add(mesh(new THREE.SphereGeometry(hs * 0.25, 16, 12).scale(1, 1.08, 0.5), toon(0x7fd14a, { outlineColor: 0x1b1238 })));
+    e.add(mesh(new THREE.SphereGeometry(hs * 0.19, 12, 10).scale(0.4, 1, 0.5), toon(0x111111, { outline: false }), 0, 0, -hs * 0.06));
+    e.add(mesh(new THREE.SphereGeometry(hs * 0.06, 8, 6), toon(0xffffff, { emissive: 0xffffff, outline: false }), side * -hs * 0.06, hs * 0.08, -hs * 0.1));
+    e.rotation.y = side * 0.25;
+    head.add(e);
+    eyes.push(e);
+    // triangle ears with pink insides
+    const ear = mesh(new THREE.ConeGeometry(hs * 0.4, hs * 0.78, 4), orange, side * hs * 0.6, hs * 0.88, -hs * 0.05);
+    ear.rotation.set(0, Math.PI / 4, side * -0.35);
+    ear.scale.set(1, 1, 0.5);
+    head.add(ear);
+    const inner = mesh(new THREE.ConeGeometry(hs * 0.26, hs * 0.55, 4), pink, side * hs * 0.58, hs * 0.84, -hs * 0.16);
+    inner.rotation.set(0, Math.PI / 4, side * -0.35);
+    inner.scale.set(1, 1, 0.4);
+    head.add(inner);
+    // whiskers
+    for (const w of [-1, 0, 1]) {
+      const wh = mesh(new THREE.CylinderGeometry(0.003, 0.003, hs * 1.1, 4), toon(0xffffff, { outline: false }), side * hs * 0.75, -hs * 0.32 + w * 0.025, -hs * 0.78);
+      wh.rotation.z = Math.PI / 2 + w * 0.12 * side;
+      wh.rotation.y = side * 0.25;
+      head.add(wh);
+    }
+  }
+  // a tiny smile
+  for (const side of [-1, 1]) {
+    const m = mesh(new THREE.TorusGeometry(hs * 0.08, hs * 0.015, 6, 12, Math.PI), toon(0x5a2a1a, { outline: false }), side * hs * 0.08, -hs * 0.33, -hs * 1.0);
+    m.rotation.z = Math.PI;
+    head.add(m);
+  }
+  // striped tail curling along her side
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, 0.3 * s, bodyLen * 0.95);
+  g.add(tailGroup);
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(bw * 0.5, -0.1 * s, 0.2 * s),
+    new THREE.Vector3(bw * 1.0, -0.18 * s, -bodyLen * 0.3),
+    new THREE.Vector3(bw * 1.02, -0.2 * s, -bodyLen * 0.9),
+  ]);
+  const tailTex = tabbyTex.clone();
+  tailTex.center.set(0.5, 0.5);
+  tailTex.rotation = Math.PI / 2;
+  tailTex.repeat.set(1.6, 1);
+  tailTex.needsUpdate = true;
+  tailGroup.add(mesh(new THREE.TubeGeometry(curve, 30, 0.07 * s, 12, false), toon(0xffffff, { map: tailTex, outlineColor: 0x6a3410 })));
+  tailGroup.add(mesh(new THREE.SphereGeometry(0.07 * s, 12, 10), toon(0xc8682a, { outlineColor: 0x6a3410 }), bw * 1.02, -0.2 * s, -bodyLen * 0.9));
   g.userData.deckTop = 0.78 * s;
+  g.userData.head = head;
+  g.userData.animate = t => {
+    tailGroup.rotation.y = Math.sin(t * 2.4) * 0.08;
+    tailGroup.rotation.x = Math.sin(t * 1.7) * 0.05;
+    const blink = (t % 3.6) < 0.12 ? 0.1 : 1;
+    for (const e of eyes) e.scale.y = blink;
+  };
+  return g;
+}
+
+// ---------------------------------------------------------------------
+//  A big, round dog cushion: a plaid bolster around a fleecy pillow
+//  with paw prints, plus a chew bone
+// ---------------------------------------------------------------------
+let plaidTex = null, pawTex = null;
+function buildDogBed({ length: L, width: W }) {
+  plaidTex ??= makeTexture(128, 128, (c, w, h) => {
+    c.fillStyle = '#c9333f'; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(25,35,80,0.55)';
+    for (const p of [0, 64]) { c.fillRect(p + 8, 0, 22, h); c.fillRect(0, p + 8, w, 22); }
+    c.fillStyle = 'rgba(255,255,255,0.5)';
+    for (const p of [0, 64]) { c.fillRect(p + 44, 0, 3, h); c.fillRect(0, p + 44, w, 3); }
+    c.fillStyle = 'rgba(255,210,63,0.5)';
+    for (const p of [0, 64]) { c.fillRect(p + 18, 0, 2, h); c.fillRect(0, p + 18, w, 2); }
+  }, 6, 1.5);
+  pawTex ??= makeTexture(128, 128, (c, w, h) => {
+    c.fillStyle = '#f3e6d3'; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(255,255,255,${Math.random() * 0.5})`; c.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    const pawPrint = (x, y, r) => {
+      c.fillStyle = '#b98d64';
+      c.beginPath(); c.ellipse(x, y, r, r * 0.8, 0, 0, Math.PI * 2); c.fill();
+      for (const [dx, dy] of [[-1.1, -1.1], [-0.4, -1.6], [0.4, -1.6], [1.1, -1.1]]) { c.beginPath(); c.arc(x + dx * r, y + dy * r, r * 0.38, 0, Math.PI * 2); c.fill(); }
+    };
+    pawPrint(34, 44, 10);
+    pawPrint(92, 100, 10);
+  }, 3, 3);
+  const g = new THREE.Group();
+  const rx = W * 0.85 + 0.16, rz = L * 0.55;
+  const tube = 0.17;
+  // the soft bolster: a thick tube running around an oval, a bit lower at the front
+  const pts = [];
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const front = Math.max(0, -Math.cos(a)); // 1 at the front (-z)
+    pts.push(new THREE.Vector3(Math.sin(a) * rx, tube - front * 0.06, -Math.cos(a) * rz));
+  }
+  const bolster = new THREE.CatmullRomCurve3(pts, true);
+  g.add(mesh(new THREE.TubeGeometry(bolster, 96, tube, 14, true), toon(0xffffff, { map: plaidTex, outlineColor: 0x4a0f18 })));
+  // seam lines along the top of the bolster
+  g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => p.clone().setY(p.y + tube * 0.98)), true), 96, 0.008, 4, true), toon(0xf7e8c4, { outline: false })));
+  // the fleecy pillow in the middle
+  const pillow = mesh(new THREE.SphereGeometry(1, 32, 16).scale(rx * 0.92, 0.1, rz * 0.92), toon(0xffffff, { map: pawTex, outlineColor: 0x8a6a50 }), 0, 0.08, 0);
+  g.add(pillow);
+  // a chew bone resting on the bolster
+  const bone = new THREE.Group();
+  const boneMat = toon(0xfff3dc, { outlineColor: 0x8a6a50 });
+  bone.add(mesh(new THREE.CapsuleGeometry(0.03, 0.18, 4, 8).rotateZ(Math.PI / 2), boneMat));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bone.add(mesh(new THREE.SphereGeometry(0.04, 10, 8), boneMat, sx * 0.12, 0, sz * 0.03));
+  bone.position.set(-rx * 0.72, tube * 2 + 0.02, rz * 0.55);
+  bone.rotation.y = 0.7;
+  g.add(bone);
+  g.userData.deckTop = 0.17;
   return g;
 }

@@ -109,11 +109,11 @@ const NL_SLEDS = {
   hamster: { name: 'Hamster', desc: 'Een reuzezachte vriend. Trekt cadeaus aan als een magneet!' },
   unicorn: { name: 'Zwemeenhoorn', desc: 'Stuiterig! Blijft lang in de lucht hangen.' },
   door: { name: 'Voordeur', desc: 'Een stevige houten voordeur. Dendert over schroot.' },
-  lid: { name: 'Vuilnisbak', desc: 'Klein en wendbaar: stuurt het scherpst van allemaal.' },
-  kitten: { name: 'Kitten', desc: 'Glijdt nooit uit: ijs, olie en drijfzand houden haar niet tegen.' },
-  dogbed: { name: 'Hondenkussen', desc: 'Groot en zacht: landt zachtjes na elke sprong.' },
+  lid: { name: 'Vuilnisbak', desc: 'Een rollende metalen bak: stuurt het scherpst van allemaal.' },
+  kitten: { name: 'Katje', desc: 'Glijdt nooit uit: ijs, olie en drijfzand houden haar niet tegen.' },
+  dogbed: { name: 'Hondenkussen', desc: 'Groot, zacht en knus. Springt net iets hoger.' },
 };
-const NL_ABILITIES = { shield: 'Overleeft één botsing', magnet: 'Cadeaumagneet', float: 'Zweefsprongen', grip: 'Glijdt nooit uit', soft: 'Zachte landing' };
+const NL_ABILITIES = { shield: 'Overleeft één botsing', magnet: 'Cadeaumagneet', float: 'Zweefsprongen', grip: 'Glijdt nooit uit' };
 
 export function t(key, vars) {
   let s = STR[lang][key] ?? STR.en[key] ?? key;
