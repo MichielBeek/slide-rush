@@ -1,7 +1,9 @@
 // Character select screen: a snowy scene with Dad and Emmy you can look around.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import { createDad, createEmmy } from './characters.js';
+import { toon } from './toon.js';
 
 // ---------- renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -9,11 +11,28 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NoToneMapping; // keep colors bright and punchy, cartoon style
+
+// Draws a dark outline around every object, like a cartoon drawing
+const outline = new OutlineEffect(renderer, { defaultThickness: 0.0035, defaultColor: [0.08, 0.08, 0.12] });
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xbfe3ff);
-scene.fog = new THREE.Fog(0xbfe3ff, 12, 45);
+// Sky: a soft gradient from deep blue at the top to pale blue at the horizon
+scene.background = (() => {
+  const c = document.createElement('canvas');
+  c.width = 2; c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#4fa3f7');
+  grad.addColorStop(0.55, '#9fd3ff');
+  grad.addColorStop(1, '#e4f4ff');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 2, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+})();
+scene.fog = new THREE.Fog(0xd6eeff, 14, 48);
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
 camera.position.set(0.3, 1.45, 5.6);
@@ -29,8 +48,12 @@ controls.autoRotate = true;
 controls.autoRotateSpeed = 0.6;
 
 // ---------- light ----------
-scene.add(new THREE.HemisphereLight(0xdff1ff, 0xb9c7d9, 1.4));
-const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+scene.add(new THREE.HemisphereLight(0xe8f4ff, 0xb8c8e0, 1.3));
+// A light from behind makes a bright edge around the characters ("rim light")
+const rim = new THREE.DirectionalLight(0xcfe6ff, 1.4);
+rim.position.set(-3, 4, -6);
+scene.add(rim);
+const sun = new THREE.DirectionalLight(0xfff2dc, 2.6);
 sun.position.set(4, 8, 5);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -40,21 +63,22 @@ sun.shadow.bias = -0.0005;
 scene.add(sun);
 
 // ---------- snowy world ----------
-const snow = new THREE.MeshStandardMaterial({ color: 0xf6faff, roughness: 0.95 });
+const snow = toon(0xe4eefa, { outline: false });
+const snowOutlined = toon(0xeef4fc, { outlineColor: 0x9db4d6, thickness: 0.003 });
 const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), snow);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
 // Little snow podium the characters stand on
-const podium = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.65, 0.12, 48), new THREE.MeshStandardMaterial({ color: 0xe8f1ff, roughness: 0.8 }));
+const podium = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.65, 0.12, 48), toon(0xd6e5f8, { outlineColor: 0x8aa6cf, thickness: 0.003 }));
 podium.position.y = 0.06;
 podium.receiveShadow = true;
 scene.add(podium);
 
 // Snowy pine trees and snow mounds around the edge
-const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 1 });
-const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f6b4f, roughness: 0.9, flatShading: true });
+const trunkMat = toon(0x7a5232);
+const leafMat = toon(0x2e8a5c, { outlineColor: 0x14402a });
 function pineTree(x, z, s) {
   const t = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.6, 8), trunkMat);
@@ -64,7 +88,7 @@ function pineTree(x, z, s) {
     const r = 1.0 - i * 0.25, h = 1.2 - i * 0.2, y = 0.8 + i * 0.6;
     const leaves = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), leafMat);
     leaves.position.y = y;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, h * 0.45, 8), snow);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, h * 0.45, 8), snowOutlined);
     cap.position.y = y + h * 0.3;
     t.add(leaves, cap);
   }
@@ -99,6 +123,7 @@ for (let i = 0; i < FLAKES; i++) {
 const flakeGeo = new THREE.BufferGeometry();
 flakeGeo.setAttribute('position', new THREE.BufferAttribute(flakePos, 3));
 const flakes = new THREE.Points(flakeGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.06, transparent: true, opacity: 0.9 }));
+flakes.material.userData.outlineParameters = { visible: false };
 scene.add(flakes);
 
 // ---------- the characters ----------
@@ -182,6 +207,11 @@ function animateCharacter(ch, id, t, dt) {
     head.rotation.y *= 0.3;
   }
 
+  // Blink every few seconds (the two characters blink at different moments)
+  const blinkCycle = (t + phase * 2.1) % (id === 'dad' ? 4.2 : 3.4);
+  const open = blinkCycle < 0.12 ? 0.1 : 1;
+  ch.userData.eyes.forEach(e => { e.scale.y = open; });
+
   // Emmy's ponytail swings
   if (ponySegments) {
     ponySegments.forEach((seg, i) => {
@@ -223,7 +253,7 @@ function loop() {
   controls.update();
   animateCharacter(dad, 'dad', t, dt);
   animateCharacter(emmy, 'emmy', t, dt);
-  renderer.render(scene, camera);
+  outline.render(scene, camera);
   requestAnimationFrame(loop);
 }
 loop();
