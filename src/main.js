@@ -142,6 +142,7 @@ const NAMES_KEY = 'slideRush.names';
 const defaultNames = { dad: 'Papa', emmy: 'Emmy' };
 let names = { ...defaultNames };
 try { names = { ...names, ...JSON.parse(localStorage.getItem(NAMES_KEY) || '{}') }; } catch { /* ignore bad data */ }
+const nameOf = id => names[id] || defaultNames[id];
 
 const tagsLayer = document.getElementById('tags');
 const tags = {};
@@ -153,8 +154,12 @@ for (const id of ['dad', 'emmy']) {
 }
 
 function showName(id) {
-  tags[id].textContent = names[id] || defaultNames[id];
+  tags[id].textContent = nameOf(id);
+  const card = document.querySelector(`.card[data-character="${id}"]`);
+  card.querySelector('.avatar').textContent = nameOf(id).charAt(0).toUpperCase();
 }
+
+const actions = { dad: 0, emmy: 0 }; // time left in the hello-animation
 
 document.querySelectorAll('.card').forEach(card => {
   const id = card.dataset.character;
@@ -172,50 +177,113 @@ document.querySelectorAll('.card').forEach(card => {
   });
   input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); });
 
-  card.addEventListener('click', () => select(id));
-});
-
-// ---------- selecting a character: they hop and wave ----------
-const actions = { dad: 0, emmy: 0 }; // time left in the hello-animation
-let selectedRider = 'dad';
-function select(id, wave = true) {
-  selectedRider = id;
-  document.querySelectorAll('.card').forEach(c => c.classList.toggle('selected', c.dataset.character === id));
-  if (wave) actions[id] = 1.6;
-}
-select('dad', false);
-
-// ---------- game modes ----------
-let mode = 'solo';
-document.querySelectorAll('.mode').forEach(btn => {
-  btn.addEventListener('click', () => {
-    if (btn.disabled) return;
-    mode = btn.dataset.mode;
-    document.querySelectorAll('.mode').forEach(b => b.classList.toggle('selected', b === btn));
+  card.addEventListener('click', e => {
+    if (mode === 'solo') selectRider(id);
+    if (e.target !== input) actions[id] = 1.6; // wave hello
   });
 });
 
-// ---------- best distances (remembered per rider) ----------
+// ---------- game modes ----------
+const K = k => `<kbd>${k}</kbd>`;
+const MODES = {
+  solo: {
+    title: 'Single player',
+    desc: 'One rider, one sled. Pick who rides and dodge everything on the mountain.',
+    keys: {
+      dad: `${K('WASD')}<span class="sep">or</span>${K('Arrows')}<span class="sep">·</span>${K('Space')} jump`,
+      emmy: `${K('WASD')}<span class="sep">or</span>${K('Arrows')}<span class="sep">·</span>${K('Space')} jump`,
+    },
+  },
+  duo: {
+    title: 'Duo',
+    desc: 'Two sleds side by side. You can never be more than 8 m apart, and you share 3 lives.',
+    keys: {
+      dad: `${K('W')}${K('A')}${K('S')}${K('D')}<span class="sep">+</span>${K('Space')} jump`,
+      emmy: `${K('←')}${K('↑')}${K('↓')}${K('→')}<span class="sep">+</span>${K('Num 0')} jump`,
+    },
+  },
+  together: {
+    title: 'Together',
+    desc: 'One big sled for two. Player 1 steers and sets the speed, Player 2 leans and jumps.',
+    keys: {
+      dad: `${K('A')}${K('D')} steer<span class="sep">·</span>${K('W')}${K('S')} speed`,
+      emmy: `${K('←')}${K('→')} lean<span class="sep">·</span>${K('Num 0')} jump`,
+    },
+  },
+};
+let mode = 'solo';
+let selectedRider = 'dad';
+
+function selectRider(id) {
+  selectedRider = id;
+  refreshCards();
+}
+function refreshCards() {
+  document.querySelectorAll('.card').forEach(c => {
+    const id = c.dataset.character;
+    c.classList.toggle('selected', mode !== 'solo' || id === selectedRider);
+    c.querySelector('.keys').innerHTML = MODES[mode].keys[id];
+    c.querySelector('.badge').textContent = mode === 'solo' ? (id === selectedRider ? 'Riding' : 'Tap to ride') : (id === 'dad' ? 'Player 1' : 'Player 2');
+  });
+}
+const modeIndicator = document.querySelector('.mode-indicator');
+function moveIndicator() {
+  const btn = document.querySelector(`.mode[data-mode="${mode}"]`);
+  modeIndicator.style.width = `${btn.offsetWidth}px`;
+  modeIndicator.style.transform = `translateX(${btn.offsetLeft}px)`;
+}
+function setMode(m) {
+  mode = m;
+  document.body.dataset.mode = m;
+  document.querySelectorAll('.mode').forEach(b => b.classList.toggle('selected', b.dataset.mode === m));
+  document.getElementById('mode-title').textContent = MODES[m].title;
+  document.getElementById('mode-desc').textContent = MODES[m].desc;
+  moveIndicator();
+  refreshCards();
+}
+document.querySelectorAll('.mode').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+setMode('solo');
+document.fonts?.ready.then(moveIndicator);
+
+// ---------- best distances (per solo rider, and per team mode) ----------
 const BEST_KEY = 'slideRush.best';
 let best = {};
 try { best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}'); } catch { best = {}; }
+const bestKey = () => (mode === 'solo' ? selectedRider : mode);
 
 // ---------- switching between menu and ride ----------
+const $ = id => document.getElementById(id);
 const ui = {
-  dist: document.getElementById('dist'),
-  speed: document.getElementById('speed'),
-  best: document.getElementById('best'),
-  countdown: document.getElementById('countdown'),
-  gameover: document.getElementById('gameover'),
-  goDist: document.getElementById('go-dist'),
-  goBest: document.getElementById('go-best'),
+  dist: $('dist'), speed: $('speed'), speedFill: $('speedfill'), best: $('best'), lives: $('lives'),
+  countdown: $('countdown'), pause: $('pause'), hint: $('ride-hint'),
+  gameover: $('gameover'), goDist: $('go-dist'), goBest: $('go-best'), goSpeed: $('go-speed'), goJumps: $('go-jumps'),
 };
 let ride = null;
 let paused = false;
+let shownLives = -1;
+let hintTimer = 0;
+
 function setPaused(v) {
   paused = v;
-  ui.countdown.textContent = v ? 'Paused' : '';
-  ui.countdown.classList.toggle('paused', v);
+  ui.pause.hidden = !v;
+}
+
+function rideHint() {
+  const g = (...parts) => `<span class="grp">${parts.join('')}</span>`;
+  const who = id => `<span class="who ${id}">${nameOf(id)}</span>`;
+  if (mode === 'duo') {
+    return g(who('dad'), K('W'), K('A'), K('S'), K('D'), '+', K('Space')) + g(who('emmy'), K('←'), K('↑'), K('↓'), K('→'), '+', K('Num 0')) + g(K('P'), 'pause');
+  }
+  if (mode === 'together') {
+    return g(who('dad'), K('A'), K('D'), 'steer', K('W'), K('S'), 'speed') + g(who('emmy'), K('←'), K('→'), 'lean', K('Num 0'), 'jump') + g(K('P'), 'pause');
+  }
+  return g('Steer', K('A'), K('D'), '/', K('←'), K('→')) + g('Speed', K('W'), K('S')) + g('Jump', K('Space'), '/', K('Num 0')) + g(K('P'), 'pause', K('Esc'), 'menu');
+}
+
+function renderLives(n, max) {
+  if (n === shownLives) return;
+  shownLives = n;
+  ui.lives.innerHTML = Array.from({ length: max }, (_, i) => `<span class="heart${i >= n ? ' lost' : ''}">❤️</span>`).join('');
 }
 
 function startRide() {
@@ -224,26 +292,38 @@ function startRide() {
   ui.gameover.hidden = true;
   document.body.className = 'screen-ride';
   controls.enabled = false;
-  ui.best.textContent = best[selectedRider] || 0;
+  ui.best.textContent = best[bestKey()] || 0;
+  ui.hint.innerHTML = rideHint();
+  ui.hint.classList.remove('faded');
+  hintTimer = 0;
+  shownLives = -1;
   ride = createRide({
+    mode,
     riderId: selectedRider,
     onCountdown: n => {
       ui.countdown.textContent = n ?? '';
+      ui.countdown.classList.toggle('go', n === 'Go!');
       ui.countdown.classList.remove('pop');
       void ui.countdown.offsetWidth; // restart the pop animation
       if (n != null) ui.countdown.classList.add('pop');
     },
-    onCrash: ({ distance }) => {
-      const isRecord = distance > (best[selectedRider] || 0);
+    onGameOver: ({ distance, topSpeed, jumps }) => {
+      const key = bestKey();
+      const isRecord = distance > (best[key] || 0);
       if (isRecord) {
-        best[selectedRider] = distance;
+        best[key] = distance;
         localStorage.setItem(BEST_KEY, JSON.stringify(best));
       }
       ui.goDist.textContent = distance;
-      ui.goBest.textContent = isRecord ? '🏆 New record!' : `Best: ${best[selectedRider]} m`;
+      ui.goBest.textContent = isRecord ? '🏆 New record!' : `Best: ${best[key]} m`;
+      ui.goBest.classList.toggle('record', isRecord);
+      ui.goSpeed.textContent = topSpeed;
+      ui.goJumps.textContent = jumps;
       ui.gameover.hidden = false;
     },
   });
+  ui.lives.hidden = ride.maxLives <= 1;
+  for (const id of ['dad', 'emmy']) tags[id].hidden = mode !== 'duo';
   resize();
 }
 
@@ -253,12 +333,14 @@ function toMenu() {
   ui.gameover.hidden = true;
   ui.countdown.textContent = '';
   document.body.className = 'screen-menu';
+  for (const id of ['dad', 'emmy']) tags[id].hidden = false;
   controls.enabled = true;
+  moveIndicator();
 }
 
-document.getElementById('start').addEventListener('click', startRide);
-document.getElementById('again').addEventListener('click', startRide);
-document.getElementById('to-menu').addEventListener('click', toMenu);
+$('start').addEventListener('click', startRide);
+$('again').addEventListener('click', startRide);
+$('to-menu').addEventListener('click', toMenu);
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;
   if (e.code === 'Enter' || e.code === 'NumpadEnter') {
@@ -269,6 +351,19 @@ window.addEventListener('keydown', e => {
     setPaused(!paused);
   }
 });
+
+// Name tags above both riders in Duo mode
+const tagVec = new THREE.Vector3();
+function placeRideTags() {
+  if (mode !== 'duo' || !ride) return;
+  for (const a of ride.tagAnchors()) {
+    const tag = tags[a.id];
+    tagVec.copy(a.pos).project(ride.camera);
+    tag.hidden = !a.visible || tagVec.z > 1;
+    tag.style.left = `${(tagVec.x * 0.5 + 0.5) * window.innerWidth}px`;
+    tag.style.top = `${(-tagVec.y * 0.5 + 0.5) * window.innerHeight}px`;
+  }
+}
 
 // ---------- animation ----------
 const tagPoint = new THREE.Vector3();
@@ -335,6 +430,11 @@ function loop() {
     if (!paused) ride.update(dt);
     ui.dist.textContent = ride.distance;
     ui.speed.textContent = ride.speedKmh;
+    ui.speedFill.style.width = `${Math.min(100, (ride.speedKmh / 120) * 100)}%`;
+    if (ride.maxLives > 1) renderLives(ride.lives, ride.maxLives);
+    hintTimer += dt;
+    if (hintTimer > 8) ui.hint.classList.add('faded');
+    placeRideTags();
     outline.render(ride.scene, ride.camera);
     requestAnimationFrame(loop);
     return;
@@ -361,4 +461,4 @@ loop();
 controls.addEventListener('start', () => { controls.autoRotate = false; });
 
 // Expose for quick debugging in the browser console
-window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused };
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused, setMode };
