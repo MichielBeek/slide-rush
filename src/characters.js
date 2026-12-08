@@ -184,8 +184,8 @@ export function createDad() {
   head.add(part(sphere(0.045), toon(0xffffff, { opacity: 0.35, emissive: 0xffffff }), { pos: [0.045, 0.155, 0.06], scale: [1.3, 0.45, 0.9], rot: [0.5, 0, -0.3] }));
 
   const eyes = [
-    eye(-0.06, 0.035, 0.148, 0.03, { iris: 0x6b4a2e }),
-    eye(0.06, 0.035, 0.148, 0.03, { iris: 0x6b4a2e }),
+    eye(-0.06, 0.035, 0.148, 0.03, { iris: 0x4a90d9 }),
+    eye(0.06, 0.035, 0.148, 0.03, { iris: 0x4a90d9 }),
   ];
   head.add(...eyes);
   for (const s of [-1, 1]) { // thick friendly eyebrows
@@ -197,7 +197,7 @@ export function createDad() {
   head.add(part(new THREE.SphereGeometry(0.178, 40, 18, 0, Math.PI, Math.PI * 0.5, Math.PI * 0.5), beardM, { scale: [0.97, 1.1, 1.03], rot: [0.22, 0, 0] }));
   head.add(part(sphere(0.1), beardM, { pos: [0, -0.13, 0.07], scale: [1.2, 0.75, 0.85] }));
   for (const s of [-1, 1]) {
-    head.add(part(taper(0.022, 0.012, 0.045), toon(0x85593a), { pos: [s * 0.033, -0.04, 0.185], rot: [0, 0, s * (Math.PI / 2 + 0.35)] }));
+    head.add(part(taper(0.013, 0.008, 0.04), toon(0x9a6c45, { outline: false }), { pos: [s * 0.033, -0.04, 0.166], rot: [0, 0, s * (Math.PI / 2 + 0.35)] }));
   }
   // Smiling mouth with teeth
   const mouth = new THREE.Group();
@@ -282,8 +282,8 @@ export function createEmmy() {
 
   // Big sparkly eyes with lashes
   const eyes = [
-    eye(-0.064, -0.008, 0.142, 0.042, { iris: 0x6b4226, big: true, lashes: true, side: -1 }),
-    eye(0.064, -0.008, 0.142, 0.042, { iris: 0x6b4226, big: true, lashes: true, side: 1 }),
+    eye(-0.064, -0.008, 0.142, 0.042, { iris: 0x4a90d9, big: true, lashes: true, side: -1 }),
+    eye(0.064, -0.008, 0.142, 0.042, { iris: 0x4a90d9, big: true, lashes: true, side: 1 }),
   ];
   head.add(...eyes);
   for (const s of [-1, 1]) {
