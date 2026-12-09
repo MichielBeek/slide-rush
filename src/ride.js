@@ -6,6 +6,7 @@ import { toon } from './toon.js';
 import { buildClouds, buildDistanceSign, buildMilestoneArch, buildGift } from './props.js';
 import { worldById, skyTexture } from './worlds.js';
 import { sledById } from './sleds.js';
+import { buildCrack, buildWarningFlag } from './cracks.js';
 
 // ---------------------------------------------------------------------
 //  Tuning: change these numbers to make the game easier or harder
@@ -417,6 +418,106 @@ export function createRide({
     }
   }
 
+  // ---------- cracks to jump over ----------
+  // They always fit the slowest jump of this ride (with room to spare), come with
+  // warning flags, and keep a clear stretch of track before and after them.
+  const cracks = [];
+  let nextCrackD = 115;      // the first crack shows up around here
+  let crackRef = 0;
+  let crackSeen = false;     // first crack of the ride: show a tip
+  function jumpReach(d) {    // how far the weakest rider flies with one jump at cruise speed
+    let reach = Infinity;
+    for (const pl of players) {
+      const air = 2 * pl.cfg.jump * pl.mods.jump / G;
+      reach = Math.min(reach, air * cruiseSpeed(d) * pl.cfg.topSpeed * pl.mods.speed);
+    }
+    return reach;
+  }
+  function addCrack(zc, g, spansU, bridgesU = []) {
+    const cx = trackCenter(zc);
+    crackRef = crackRef % 250 + 1;
+    const c = buildCrack({
+      zc, g, ref: crackRef, ground: groundHeight, worldId: W.id,
+      spans: spansU.map(s => ({ x0: cx + s[0], x1: cx + s[1], tipL: !!s[2], tipR: !!s[3] })),
+      bridges: bridgesU.map(b => ({ x: cx + b.u, w: b.w })),
+    });
+    world.add(c.group);
+    Object.assign(c, { zc, g, cleared: new Set(), jumped: new Set() });
+    cracks.push(c);
+    return c;
+  }
+  function addFlags(z) {
+    const cx = trackCenter(z), yaw = trackYaw(z);
+    for (const s of [-1, 1]) {
+      const f = buildWarningFlag();
+      f.rotation.y = yaw + (s < 0 ? Math.PI : 0);
+      addDecor(f, cx + s * (HALF_WIDTH + 0.45), z);
+    }
+  }
+  // Picks a kind of crack (more kinds the further you get) and returns how much track it uses
+  function spawnCracks(z) {
+    const d = -z;
+    const reach = jumpReach(d);
+    const E = HALF_WIDTH + 1.4;                 // full width: a bit into the banks
+    const gap = (lo, hi) => Math.min(rand(lo, hi) + d / 2500, 0.42 * reach, 4.2) / 2; // half gap
+    const kinds = ['full', 'full', 'side'];
+    if (d > 280) kinds.push('middle', 'bridge');
+    if (d > 480) kinds.push('zigzag');
+    if (d > 600) kinds.push('double');
+    if (d > 800) kinds.push('wide', 'double');
+    const kind = crackSeen ? pick(kinds) : 'full';
+    crackSeen = true;
+    let len;
+    if (kind === 'full' || kind === 'wide') {
+      const g = kind === 'wide' ? Math.min(0.5 * reach, 4.8) / 2 : gap(1.5, 2.4);
+      addCrack(z - g, g, [[-E, E]]);
+      len = 2 * g;
+    } else if (kind === 'side') {             // a big part of the width, from one side: jump or steer around
+      const s = Math.random() < 0.5 ? -1 : 1, L = rand(0.62, 0.78) * 2 * HALF_WIDTH;
+      const g = gap(1.6, 2.6);
+      addCrack(z - g, g, [s < 0 ? [-E, -HALF_WIDTH + L, 0, 1] : [HALF_WIDTH - L, E, 1, 0]]);
+      len = 2 * g;
+    } else if (kind === 'middle') {           // in the middle, with a lane on both sides
+      const a = rand(3.4, 4.2), off = rand(-0.6, 0.6), g = gap(1.6, 2.6);
+      addCrack(z - g, g, [[off - a, off + a, 1, 1]]);
+      len = 2 * g;
+    } else if (kind === 'bridge') {           // full width, but with a narrow wooden bridge
+      const u = rand(-3.6, 3.6), w = 1.9, g = gap(1.8, 2.8);
+      addCrack(z - g, g, [[-E, u - w / 2], [u + w / 2, E]], [{ u, w }]);
+      len = 2 * g;
+    } else if (kind === 'double') {           // two close together: one long jump or two hops
+      const g1 = gap(1.3, 1.8), g2 = gap(1.3, 1.8);
+      const strip = Math.max(2.4, Math.min(rand(3, 4.6), 0.6 * reach - 2 * (g1 + g2))); // short enough for one jump
+      addCrack(z - g1, g1, [[-E, E]]);
+      addCrack(z - 2 * g1 - strip - g2, g2, [[-E, E]]);
+      len = 2 * g1 + strip + 2 * g2;
+    } else {                                  // zigzag: one from the left, then one from the right
+      const s = Math.random() < 0.5 ? -1 : 1, L = rand(0.6, 0.72) * 2 * HALF_WIDTH;
+      // far enough apart that a jump over the first one lands before the second one
+      const g1 = gap(1.5, 2.2), g2 = gap(1.5, 2.2), between = Math.max(rand(9, 13), reach * 0.9 + 3);
+      const span = side => side < 0 ? [-E, -HALF_WIDTH + L, 0, 1] : [HALF_WIDTH - L, E, 1, 0];
+      addCrack(z - g1, g1, [span(s)]);
+      addCrack(z - 2 * g1 - between - g2, g2, [span(-s)]);
+      len = 2 * g1 + between + 2 * g2;
+    }
+    addFlags(z + 5);
+    return len;
+  }
+  // Is (x, z) above the open part of a crack? (a small margin at the edges is forgiven)
+  function crackAt(x, z) {
+    for (const c of cracks) {
+      if (z > c.near || z < c.far) continue;
+      for (const sp of c.spans) {
+        if (x < sp.x0 + 0.15 || x > sp.x1 - 0.15) continue;
+        const f = Math.min(sp.cols.length - 2, Math.floor((x - sp.x0) / sp.step));
+        const a = sp.cols[f], b = sp.cols[f + 1], k = (x - a.x) / (b.x - a.x);
+        const zn = a.zn + (b.zn - a.zn) * k, zf = a.zf + (b.zf - a.zf) * k;
+        if (zn - zf > 0.75 && z < zn - 0.32 && z > zf + 0.32) return { crack: c, farZ: zf };
+      }
+    }
+    return null;
+  }
+
   // ---------- gifts to collect ----------
   const gifts = [];
   const popping = [];
@@ -432,7 +533,8 @@ export function createRide({
       // never inside an obstacle
       if (obstacles.some(o => Math.abs(o.z - gz) < 2 && Math.abs(o.x - gx) < halfSize(o) + 0.9)) continue;
       const g = buildGift();
-      g.position.set(gx, groundHeight(gx, gz) + 0.6, gz);
+      const overCrack = cracks.some(c => gz < c.near + 1 && gz > c.far - 1);
+      g.position.set(gx, groundHeight(gx, gz) + (overCrack ? 1.5 : 0.6), gz);
       g.userData.phase = Math.random() * 6;
       world.add(g);
       gifts.push(g);
@@ -542,6 +644,7 @@ export function createRide({
       sledGroup.add(model);
       return { model, ...seat };
     });
+    sledGroup.traverse(o => { o.renderOrder = 20; }); // drawn after the cracks, so you can see them fall in
     world.add(sledGroup);
     const pl = {
       id, cfg, controls, sledGroup, sled, riders, sledDef,
@@ -549,7 +652,7 @@ export function createRide({
       mods: { speed: sledDef.speed * (sledDef.surface[W.surface] ?? 1), steer: sledDef.steer, jump: sledDef.jump },
       ability: sledDef.ability, shield: sledDef.ability === 'shield',
       x: startX, z: 0, alt: 0, vy: 0, groundVy: 0, y: 0, speed: 0, vx: 0, lean: 0,
-      airborne: false, crashed: false, crashTime: 0, squash: 0, invuln: 0, jumpQueued: false,
+      airborne: false, crashed: false, crashTime: 0, squash: 0, invuln: 0, jumpQueued: 0, pit: null,
     };
     resetRiders(pl);
     return pl;
@@ -585,7 +688,7 @@ export function createRide({
     if (e.target instanceof HTMLInputElement) return;
     if (ALL_GAME_KEYS.includes(e.code)) e.preventDefault();
     if (!keys.has(e.code)) {
-      for (const pl of players) if (pl.controls.jump.includes(e.code)) pl.jumpQueued = true;
+      for (const pl of players) if (pl.controls.jump.includes(e.code)) pl.jumpQueued = 0.16; // still counts if pressed just before landing
     }
     keys.add(e.code);
   }
@@ -605,12 +708,14 @@ export function createRide({
   let shake = 0;
   let topSpeed = 0;
   let jumps = 0;
+  let warnedOnce = false;
 
-  function crash(pl) {
+  function crash(pl, pit = null) {
     if (pl.crashed || pl.invuln > 0) return;
     if (pl.shield) { // the bathtub shrugs off one crash
       pl.shield = false;
       pl.invuln = 1.6;
+      if (pit) { pl.vy = 7; pl.airborne = true; } // ...and bounces out of a crack
       shake = 0.35;
       emitSpray(pl, 40, 2);
       onEvent?.('shield', { by: pl.id });
@@ -618,6 +723,7 @@ export function createRide({
     }
     pl.crashed = true;
     pl.crashTime = 0;
+    pl.pit = pit;
     lives = Math.max(0, lives - 1);
     if (lives === 0) finalDistance = Math.floor(-Math.min(...players.map(p => p.z)));
     shake = 0.5;
@@ -635,7 +741,7 @@ export function createRide({
     pl.speed = other ? other.speed : 8;
     pl.vx = 0; pl.vy = 0; pl.airborne = false;
     pl.alt = groundHeight(pl.x, pl.z);
-    pl.crashed = false; pl.crashTime = 0;
+    pl.crashed = false; pl.crashTime = 0; pl.pit = null;
     pl.invuln = 2;
     resetRiders(pl);
     emitSpray(pl, 30, 1.5);
@@ -646,6 +752,13 @@ export function createRide({
     while (nextDecorZ > frontZ - 140) { spawnDecor(nextDecorZ); nextDecorZ -= 3.5; }
     const d = -frontZ;
     while (nextObstacleZ > frontZ - 130) {
+      const od = -nextObstacleZ;
+      if (od >= nextCrackD && Math.abs(od + 14 - nextMilestone(od)) > 14) {
+        const len = spawnCracks(nextObstacleZ - 12);            // a clear run-up...
+        nextObstacleZ -= 12 + len + 14;                          // ...and room to land
+        nextCrackD = -nextObstacleZ + rand(60, 130) * Math.max(0.55, 1 - od / 4000);
+        continue;
+      }
       spawnRow(nextObstacleZ);
       nextObstacleZ -= rowGap(Math.max(d, -nextObstacleZ));
     }
@@ -660,6 +773,9 @@ export function createRide({
         if (decor[i].userData.own) disposeOwn(decor[i]);
         decor.splice(i, 1);
       }
+    }
+    for (let i = cracks.length - 1; i >= 0; i--) {
+      if (cracks[i].far > backZ + 25) { world.remove(cracks[i].group); disposeOwn(cracks[i].group); cracks.splice(i, 1); }
     }
     for (let i = obstacles.length - 1; i >= 0; i--) {
       if (obstacles[i].z > backZ + 25) {
@@ -713,6 +829,7 @@ export function createRide({
       if (pl.speed > 12 && (gvy - pl.groundVy) / Math.max(dt, 0.001) < -G * 1.1) {
         pl.airborne = true;
         pl.vy = pl.groundVy;
+        pl.hop = 0.2; // a natural hop: you can still jump for a moment
       } else {
         pl.alt = gh;
       }
@@ -720,13 +837,17 @@ export function createRide({
     pl.groundVy = gvy;
 
     // Jump
-    if (pl.jumpQueued && !pl.airborne) {
+    pl.hop = Math.max(0, (pl.hop || 0) - dt);
+    if (pl.jumpQueued > 0 && (!pl.airborne || pl.hop > 0)) {
+      pl.hop = 0;
       pl.vy = Math.max(0, gvy) + c.jump * m.jump;
       pl.airborne = true;
+      pl.jumpQueued = 0;
       jumps++;
       onEvent?.('jump', { by: pl.id });
+    } else {
+      pl.jumpQueued = Math.max(0, pl.jumpQueued - dt);
     }
-    pl.jumpQueued = false;
 
     if (pl.airborne) {
       pl.vy -= G * (pl.ability === 'float' && pl.vy < 0 ? 0.62 : 1) * dt; // floaty sleds sink slowly
@@ -735,6 +856,11 @@ export function createRide({
         onEvent?.('land', { by: pl.id, hard: Math.min(1, -pl.vy / 12) });
         pl.alt = gh; pl.vy = 0; pl.airborne = false; pl.squash = 0.25;
         emitSpray(pl, 14, 1.2);
+        if (pl.jumpQueued > 0) { // jump pressed just before landing: bounce right off again
+          pl.vy = Math.max(0, gvy) + c.jump * m.jump; pl.airborne = true; pl.alt += 0.01; pl.jumpQueued = 0;
+          jumps++;
+          onEvent?.('jump', { by: pl.id });
+        }
       }
     }
     pl.y = pl.alt - gh; // height above the snow (used for collisions)
@@ -759,6 +885,20 @@ export function createRide({
       }
     }
 
+    // Cracks: riding into one = falling in. Clearing one gets a cheer.
+    if (!pl.airborne) {
+      const hole = crackAt(pl.x, pl.z);
+      if (hole) crash(pl, hole);
+    }
+    for (const cr of cracks) {
+      if (pl.airborne && pl.z < cr.near && pl.z > cr.far) cr.jumped.add(pl); // flying over it
+      if (!cr.cleared.has(pl) && pl.z < cr.far - 0.4 && pl.z > cr.far - 6) {
+        cr.cleared.add(pl);
+        if (!pl.crashed && cr.jumped.has(pl)) onEvent?.('crackClear', { by: pl.id });
+      }
+      if (!cr.warned && cr.near > pl.z - 45 && cr.near < pl.z) { cr.warned = true; onEvent?.('crackAhead', { first: !warnedOnce }); warnedOnce = true; }
+    }
+
     // Leaving the track = crashing into the deep snow and trees
     if (Math.abs(pl.x - trackCenter(pl.z)) > HALF_WIDTH + 0.3) crash(pl);
 
@@ -768,6 +908,15 @@ export function createRide({
 
   function stepCrashed(pl, dt) {
     pl.crashTime += dt;
+    if (pl.pit) { // tumbling down into the crack
+      pl.speed *= Math.exp(-dt * 5);
+      pl.z = Math.max(pl.z - pl.speed * dt, pl.pit.farZ + 0.5); // the far wall stops you
+      pl.vx *= Math.exp(-dt * 5);
+      pl.x += pl.vx * dt;
+      pl.airborne = false;
+      pl.alt = groundHeight(pl.x, pl.z) - Math.min(0.95, 0.5 * G * pl.crashTime * pl.crashTime);
+      return;
+    }
     pl.speed *= Math.exp(-dt * 3);
     pl.z -= pl.speed * dt;
     pl.vx *= Math.exp(-dt * 3);
@@ -794,7 +943,7 @@ export function createRide({
     for (const p of focus) {
       minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
       minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
-      alt += p.alt; speed = Math.max(speed, p.speed);
+      alt += p.pit ? groundHeight(p.x, p.z) - 0.2 : p.alt; speed = Math.max(speed, p.speed);
     }
     alt /= focus.length;
     const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
@@ -861,8 +1010,9 @@ export function createRide({
       } else {
         // Tumble off the sled
         const t = Math.min(1, Math.max(0, pl.crashTime - i * 0.08) / 0.7);
-        r.model.position.y = pl.sled.userData.deckTop + Math.sin(t * Math.PI) * 0.9;
-        r.model.position.z = r.seatZ - t * 2.2;
+        const pit = !!pl.pit; // in a crack: a small hop and then down, not over the far edge
+        r.model.position.y = pl.sled.userData.deckTop + Math.sin(t * Math.PI) * (pit ? 0.6 : 0.9) - (pit ? t * 0.3 : 0);
+        r.model.position.z = r.seatZ - t * (pit ? 0.5 : 2.2);
         r.model.rotation.x = -t * Math.PI * 1.6;
         u.armL.rotation.x = -2.8; u.armR.rotation.x = -2.8;
         u.legL.rotation.x = -1.2; u.legR.rotation.x = -1.9;
@@ -941,6 +1091,7 @@ export function createRide({
 
     for (const pl of players) animatePlayer(pl, dt);
     animateObstacles(dt);
+    for (const cr of cracks) cr.group.userData.animate?.(time);
     updateGifts(dt);
 
     // Snow spray particles
@@ -1000,9 +1151,11 @@ export function createRide({
     get grounded() { return players.some(p => !p.airborne && !p.crashed); },
     get running() { return countdown <= 0 && lives > 0; },
     sleds: players.map(p => p.sledDef),
+    debug: { players, cracks, obstacles }, // for testing in the browser console
     dispose() {
       for (const o of decor) if (o.userData.own) disposeOwn(o);
       for (const o of obstacles) if (o.mesh.userData.own) disposeOwn(o.mesh);
+      for (const c of cracks) disposeOwn(c.group);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);

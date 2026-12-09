@@ -17,7 +17,7 @@ const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
 // ---------- renderer, scene, camera ----------
 const canvas = $('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true }); // stencil: used to draw the cracks
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -778,6 +778,8 @@ function startRide() {
         pow('crash', { force: true, big: data.livesLeft === 0 });
         restartAnim(ui.flash, 'hit');
       }
+      if (type === 'crackClear') pow('crack', { force: true });
+      if (type === 'crackAhead' && data.first) showToast(t('crackTitle'), t('crackSub'), 'level');
       if (type === 'jump') { sound.play('jump'); if (Math.random() < 0.35) pow('jump'); }
       if (type === 'launch') { sound.play('launch'); pow('launch'); }
       if (type === 'land' && data.hard > 0.25) { sound.play('land', data); if (data.hard > 0.75) pow('land'); }
@@ -1048,4 +1050,4 @@ function debugStep(n = 1, dt = 1 / 60) {
   for (let i = 0; i < n; i++) { if (ride) { if (!paused) ride.update(dt); updateHud(dt); } }
   if (ride) outline.render(ride.scene, ride.camera); else outline.render(scene, camera);
 }
-window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused, setMode, setWorld, setTab, pow, step: debugStep };
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused, setMode, setWorld, setTab, pow, step: debugStep, renderer };
