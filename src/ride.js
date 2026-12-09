@@ -8,6 +8,7 @@ import { worldById, skyTexture } from './worlds.js';
 import { sledById } from './sleds.js';
 import { buildCrack, buildWarningFlag } from './cracks.js';
 import { enhanceSurface, surfaceTime } from './surface.js';
+import { detailKit } from './details.js';
 
 // ---------------------------------------------------------------------
 //  Tuning: change these numbers to make the game easier or harder
@@ -280,6 +281,7 @@ export function createRide({
   const decor = [];
   let nextDecorZ = 20;
   const fenceRun = { '-1': 0, '1': 0 }; // how many fence pieces are still to come on each side
+  const details = detailKit(W.id);       // pebbles, twigs, gumdrops... beside the track
   function addDecor(obj, x, z, sink = 0) {
     obj.position.set(x, groundHeight(x, z) - sink, z);
     world.add(obj);
@@ -319,6 +321,10 @@ export function createRide({
         const p = addDecor(W.watcher(), cx + s * (HALF_WIDTH + rand(1.8, 3.5)), z);
         p.rotation.y = -s * Math.PI / 2 + rand(-0.5, 0.5);
       }
+    }
+    // little details on the banks (never on the track itself, so they can't be mistaken for obstacles)
+    for (const s of [-1, 1]) {
+      if (Math.random() < 0.75) addDecor(details.make(), cx + s * (HALF_WIDTH + rand(1.4, 7)), z + rand(0, 3), 0.02);
     }
     if (Math.round(z) % 12 === 0 || Math.random() < 0.15) {
       for (const s of [-1, 1]) addDecor(W.marker(), cx + s * (HALF_WIDTH + 0.5), z);
@@ -634,6 +640,59 @@ export function createRide({
     }
   }
 
+  // ---------- tracks in the snow behind each sled ----------
+  // A strip of the last few meters the sled slid over: two thin grooves that fade out.
+  const TRAIL_N = 90;
+  const trailColor = new THREE.Color(W.trail ?? 0x5d7aa8);
+  function makeTrail(width) {
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(TRAIL_N * 4 * 3), col = new Float32Array(TRAIL_N * 4 * 4);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    const idx = [];
+    for (let r = 0; r < 2; r++) for (let i = 0; i < TRAIL_N - 1; i++) {
+      const a = (r * TRAIL_N + i) * 2, b = a + 2;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    geo.setIndex(idx);
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    mat.userData.outlineParameters = { visible: false };
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    world.add(mesh);
+    return { mesh, pts: [], sep: width * 0.36 };
+  }
+  function updateTrail(pl) {
+    const T = pl.trail;
+    const onGround = !pl.airborne && !pl.crashed;
+    // pts[0] follows the sled; a new point is left behind every 35 cm (or when it lifts off / lands)
+    const prev = T.pts[1];
+    if (!T.pts.length || !prev || Math.hypot(T.pts[0].x - prev.x, T.pts[0].z - prev.z) > 0.35 || prev.on !== onGround) {
+      T.pts.unshift({ x: pl.x, z: pl.z, on: onGround });
+      if (T.pts.length > TRAIL_N) T.pts.pop();
+    }
+    Object.assign(T.pts[0], { x: pl.x, z: pl.z, on: onGround });
+    const pos = T.mesh.geometry.attributes.position.array, col = T.mesh.geometry.attributes.color.array;
+    for (let r = 0; r < 2; r++) {
+      for (let i = 0; i < TRAIL_N; i++) {
+        const p = T.pts[Math.min(i, T.pts.length - 1)] || { x: pl.x, z: pl.z, on: false };
+        const q = T.pts[Math.min(i + 1, T.pts.length - 1)] || p;
+        let dx = p.x - q.x, dz = p.z - q.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        const off = (r ? 1 : -1) * T.sep, w = 0.045;
+        const fade = (i < T.pts.length && p.on ? 1 : 0) * (1 - i / TRAIL_N) * Math.min(1, i / 2);
+        for (let k = 0; k < 2; k++) {
+          const side = off + (k ? w : -w);
+          const x = p.x - dz * side, z = p.z + dx * side;
+          const v = ((r * TRAIL_N + i) * 2 + k);
+          pos[v * 3] = x; pos[v * 3 + 1] = groundHeight(x, z) + 0.05; pos[v * 3 + 2] = z;
+          col[v * 4] = trailColor.r; col[v * 4 + 1] = trailColor.g; col[v * 4 + 2] = trailColor.b; col[v * 4 + 3] = fade * 0.45;
+        }
+      }
+    }
+    T.mesh.geometry.attributes.position.needsUpdate = true;
+    T.mesh.geometry.attributes.color.needsUpdate = true;
+  }
+
   // ---------- players ----------
   function makePlayer(id, cfg, controls, seats, startX) {
     const sledGroup = new THREE.Group();
@@ -656,6 +715,7 @@ export function createRide({
       x: startX, z: 0, alt: 0, vy: 0, groundVy: 0, y: 0, speed: 0, vx: 0, lean: 0,
       airborne: false, crashed: false, crashTime: 0, squash: 0, invuln: 0, jumpQueued: 0, pit: null,
     };
+    pl.trail = makeTrail(cfg.sled.width);
     resetRiders(pl);
     return pl;
   }
@@ -744,6 +804,7 @@ export function createRide({
     pl.vx = 0; pl.vy = 0; pl.airborne = false;
     pl.alt = groundHeight(pl.x, pl.z);
     pl.crashed = false; pl.crashTime = 0; pl.pit = null;
+    pl.trail.pts.length = 0; // start fresh tracks
     pl.invuln = 2;
     resetRiders(pl);
     emitSpray(pl, 30, 1.5);
@@ -1092,7 +1153,7 @@ export function createRide({
     updateGround((Math.min(...players.map(p => p.x)) + Math.max(...players.map(p => p.x))) / 2, (fz + bz) / 2);
     updatePiste(fz, bz);
 
-    for (const pl of players) animatePlayer(pl, dt);
+    for (const pl of players) { animatePlayer(pl, dt); updateTrail(pl); }
     animateObstacles(dt);
     for (const cr of cracks) cr.group.userData.animate?.(time);
     updateGifts(dt);
@@ -1159,6 +1220,7 @@ export function createRide({
       for (const o of decor) if (o.userData.own) disposeOwn(o);
       for (const o of obstacles) if (o.mesh.userData.own) disposeOwn(o.mesh);
       for (const c of cracks) disposeOwn(c.group);
+      for (const pl of players) { pl.trail.mesh.geometry.dispose(); pl.trail.mesh.material.dispose(); }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);

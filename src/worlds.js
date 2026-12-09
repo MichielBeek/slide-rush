@@ -71,6 +71,7 @@ const snowRamp = variants(() => buildRamp(), 1);
 
 const SNOW = {
   id: 'snow',
+  trail: 0x6f8fbf, // color of the sled tracks
   name: 'Snowy Mountain',
   tagline: 'Fresh powder, pine trees and penguins.',
   surface: 'snow',
@@ -138,6 +139,7 @@ const woodRamp = variants(() => buildRamp({ color: 0xd9a35b, outline: 0x6b3e12, 
 
 const DUNES = {
   id: 'dunes',
+  trail: 0xa0703c, // color of the sled tracks
   name: 'Sand Dunes',
   tagline: 'Hot sand, big dunes and rolling tumbleweeds.',
   surface: 'sand',
@@ -208,6 +210,7 @@ const barrelGroup = () => {
 
 const JUNKYARD = {
   id: 'junk',
+  trail: 0x4a3b2c, // color of the sled tracks
   name: 'Junkyard',
   tagline: 'Scrap heaps, rolling tires and oil slicks.',
   surface: 'junk',
@@ -279,6 +282,7 @@ const stoneRamp = variants(() => buildRamp({ color: 0x5a4c52, outline: 0x1a1014,
 
 const VOLCANO = {
   id: 'volcano',
+  trail: 0x1e1418, // color of the sled tracks
   isNew: true,
   name: 'Volcano',
   tagline: 'Glowing lava cracks, ash in the air and rolling boulders.',
@@ -342,6 +346,7 @@ const pinkRamp = variants(() => buildRamp({ color: 0xff8fc8, outline: 0x8c2a60, 
 
 const CANDYLAND = {
   id: 'candy',
+  trail: 0xd46a9c, // color of the sled tracks
   isNew: true,
   name: 'Candy Land',
   tagline: 'Frosting slopes, lollipops, gumdrops and sticky syrup.',
@@ -403,6 +408,7 @@ const spaceRamp = variants(() => buildRamp({ color: 0xdfe3ee, outline: 0x3a3e5a,
 
 const MOONWORLD = {
   id: 'moon',
+  trail: 0x5a5c70, // color of the sled tracks
   isNew: true,
   name: 'The Moon',
   tagline: 'Low gravity: jump extra high over craters, rockets and aliens!',
