@@ -274,23 +274,85 @@ export function syrupMaterial() {
   return toon(0xffffff, { map: syrupTex, outline: false, emissive: 0x3a1a00 });
 }
 
-// Pink frosting with sprinkles
-export function candyGroundTexture() {
-  const cols = ['#ff4f7b', '#45b3ff', '#22c38e', '#ffb020', '#a070ff'];
-  return makeTexture(128, 128, (g, s) => {
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 26; i++) {
-      g.save(); g.translate(Math.random() * s, Math.random() * s); g.rotate(Math.random() * 3);
-      g.fillStyle = cols[i % cols.length]; g.fillRect(-2.5, -1, 5, 2);
-      g.restore();
-    }
-  }, 48, 48);
+// Whipped frosting: piped rosettes, drizzle, sprinkles in two sizes and sugar pearls
+const SPRINKLES = ['#ff4f7b', '#45b3ff', '#22c38e', '#ffb020', '#a070ff', '#ffffff'];
+function sprinkle(g, x, y, len, wid, color) {
+  g.save(); g.translate(x, y); g.rotate(Math.random() * Math.PI);
+  g.fillStyle = 'rgba(120,30,70,0.25)'; g.beginPath(); g.roundRect(-len / 2 + 0.8, -wid / 2 + 0.8, len, wid, wid / 2); g.fill();
+  g.fillStyle = color; g.beginPath(); g.roundRect(-len / 2, -wid / 2, len, wid, wid / 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(-len / 2 + wid / 2, -wid / 2 + 0.4, len - wid, wid * 0.3);
+  g.restore();
 }
-export function candyPisteTexture() {
-  return makeTexture(128, 128, (g, s) => {
+function pearl(g, x, y, r) {
+  const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.6, '#f3e6f0'); gr.addColorStop(1, '#c89ab4');
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+}
+export function candyGroundTexture() {
+  return makeTexture(256, 256, (g, s) => {
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
-    g.fillStyle = 'rgba(255,120,180,0.18)';
-    for (let y = 0; y < s; y += 32) g.fillRect(0, y, s, 12);
-    for (let i = 0; i < 60; i++) { g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(Math.random() * s, Math.random() * s, 2, 2); }
-  });
+    const W = fn => { for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) fn(ox, oy); };
+    // piped rosettes: swirls with a light top edge and a soft pink shadow
+    for (let i = 0; i < 9; i++) {
+      const x = Math.random() * s, y = Math.random() * s, r = rand(12, 22);
+      W((ox, oy) => {
+        for (let k = 0; k < 3; k++) {
+          const rr = r * (1 - k * 0.3);
+          g.lineWidth = 3;
+          g.strokeStyle = 'rgba(200,70,130,0.22)'; g.beginPath(); g.arc(x + ox + 1.5, y + oy + 2, rr, 0.3 + k, 0.3 + k + 4.6); g.stroke();
+          g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(x + ox, y + oy, rr, 0.3 + k, 0.3 + k + 4.6); g.stroke();
+        }
+      });
+    }
+    // white drizzle lines
+    for (let i = 0; i < 5; i++) {
+      const y0 = Math.random() * s, amp = rand(6, 14), f = rand(2, 4);
+      W((ox, oy) => {
+        g.strokeStyle = 'rgba(190,60,120,0.2)'; g.lineWidth = 4; g.beginPath();
+        for (let x = -10; x <= s + 10; x += 6) g.lineTo(x + ox, y0 + oy + 2 + Math.sin(x / s * Math.PI * 2 * f) * amp);
+        g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 2.5; g.beginPath();
+        for (let x = -10; x <= s + 10; x += 6) g.lineTo(x + ox, y0 + oy + Math.sin(x / s * Math.PI * 2 * f) * amp);
+        g.stroke();
+      });
+    }
+    // sprinkles (big and small) and sugar pearls
+    for (let i = 0; i < 70; i++) { const x = Math.random() * s, y = Math.random() * s, c = pick(SPRINKLES); W((ox, oy) => sprinkle(g, x + ox, y + oy, 9, 3, c)); }
+    for (let i = 0; i < 120; i++) { const x = Math.random() * s, y = Math.random() * s, c = pick(SPRINKLES); W((ox, oy) => sprinkle(g, x + ox, y + oy, 4.5, 1.6, c)); }
+    for (let i = 0; i < 14; i++) { const x = Math.random() * s, y = Math.random() * s, r = rand(2.5, 4.5); W((ox, oy) => pearl(g, x + ox, y + oy, r)); }
+  }, 30, 30);
+}
+// The candy road: candy-cane borders, piped frosting waves, chocolate drizzle and sprinkles
+export function candyPisteTexture() {
+  return makeTexture(256, 256, (g, s) => {
+    g.fillStyle = '#fff6fb'; g.fillRect(0, 0, s, s);
+    // soft pastel bands across the road
+    const bands = ['rgba(255,170,210,0.32)', 'rgba(170,225,255,0.3)', 'rgba(255,230,160,0.3)', 'rgba(190,255,220,0.3)'];
+    for (let i = 0; i < 4; i++) { g.fillStyle = bands[i]; g.fillRect(0, i * 64 + 6, s, 40); }
+    // piped frosting scallops along each band
+    for (let i = 0; i < 4; i++) {
+      const y = i * 64 + 46;
+      for (let x = 0; x < s; x += 16) {
+        g.strokeStyle = 'rgba(210,90,150,0.25)'; g.lineWidth = 3; g.beginPath(); g.arc(x + 8 + 1, y + 2, 8, Math.PI, 0); g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 3; g.beginPath(); g.arc(x + 8, y, 8, Math.PI, 0); g.stroke();
+      }
+    }
+    // chocolate drizzle running down the road
+    for (const u of [0.36, 0.64]) {
+      const x0 = u * s;
+      g.strokeStyle = 'rgba(120,60,30,0.28)'; g.lineWidth = 2;
+      g.beginPath(); for (let y = 0; y <= s; y += 8) g.lineTo(x0 + Math.sin(y / s * Math.PI * 4 + u * 9) * 7, y); g.stroke();
+      g.strokeStyle = 'rgba(200,130,90,0.5)'; g.lineWidth = 1;
+      g.beginPath(); for (let y = 0; y <= s; y += 8) g.lineTo(x0 - 1 + Math.sin(y / s * Math.PI * 4 + u * 9) * 7, y); g.stroke();
+    }
+    // candy-cane borders on both sides
+    for (const x0 of [0, s - 18]) {
+      g.fillStyle = '#ffffff'; g.fillRect(x0, 0, 18, s);
+      g.fillStyle = '#ff3d6e';
+      for (let y = -18; y < s + 18; y += 18) { g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + 18, y + 9); g.lineTo(x0 + 18, y + 17); g.lineTo(x0, y + 8); g.fill(); }
+      g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(x0 + 4, 0, 3, s);
+    }
+    for (let i = 0; i < 60; i++) sprinkle(g, rand(22, s - 22), Math.random() * s, 6, 2, pick(SPRINKLES));
+    for (let i = 0; i < 8; i++) pearl(g, rand(24, s - 24), Math.random() * s, rand(2.5, 3.5));
+  }, 1, 0.43); // the road is ~14 m wide and one tile is 6 m long: this keeps round things round
 }

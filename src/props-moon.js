@@ -255,11 +255,3 @@ export function moonGroundTexture() {
     for (let i = 0; i < 300; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(60,60,80,0.15)' : 'rgba(255,255,255,0.5)'; g.fillRect(Math.random() * s, Math.random() * s, 2, 2); }
   }, 18, 18);
 }
-export function moonPisteTexture() {
-  return makeTexture(128, 128, (g, s) => {
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
-    g.fillStyle = 'rgba(70,70,100,0.16)';
-    for (const x of [24, 34, 94, 104]) for (let y = 0; y < s; y += 8) g.fillRect(x, y, 6, 4);
-    for (let i = 0; i < 80; i++) { g.fillStyle = 'rgba(70,70,100,0.2)'; g.fillRect(Math.random() * s, Math.random() * s, 2, 2); }
-  });
-}

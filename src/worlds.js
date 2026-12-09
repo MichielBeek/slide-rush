@@ -8,20 +8,20 @@ import {
   buildIgloo, buildPenguin, buildKicker, buildRamp, buildIce, buildMarker, buildMound, buildCabin,
   buildSideFence, buildMountains,
 } from './props.js';
+import { snowPisteTexture, snowGroundTexture, sandPisteTexture, sandGroundTexture, dirtPisteTexture, dirtGroundTexture, ashPisteTexture, moonPisteTexture } from './textures.js';
 import {
   SAND, buildPalm, buildCactus, buildDesertBush, buildSandRock, buildSandcastle, buildPalmLog, buildPots,
   buildCamel, buildTumbleweed, buildMeerkat, buildAdobe, buildDuneHorizon, quicksandMaterial,
-  sandGroundTexture, sandPisteTexture,
 } from './props-dunes.js';
 import {
   JUNK, buildBarrel, buildTireStack, buildCarWreck, buildCrushedCubes, buildJunkRobot, buildFlatTire,
   buildPipe, buildBarrier, buildRollingTire, buildPlankKicker, buildRaccoon, buildCaravan, buildCone,
-  buildJunkFence, buildJunkPile, buildWeeds, buildJunkHorizon, oilMaterial, dirtGroundTexture, dirtPisteTexture,
+  buildJunkFence, buildJunkPile, buildWeeds, buildJunkHorizon, oilMaterial,
 } from './props-junk.js';
 import {
   LAVA, buildLavaRock, buildCharredTree, buildLavaVent, buildCrystals, buildBasalt, buildIdol, buildMagmaRock,
   buildCharredLog, buildObsidian, buildLavaWall, buildMiniVolcano, buildBoulder, buildLizard, buildForgeHut,
-  buildVolcanoHorizon, lavaCrustMaterial, volcanoGroundTexture, volcanoPisteTexture,
+  buildVolcanoHorizon, lavaCrustMaterial, volcanoGroundTexture,
 } from './props-volcano.js';
 import {
   CANDY, buildLollipop, buildCandyCane, buildGumdropTree, buildSweetBush, buildGingerbread, buildGumdrops,
@@ -31,7 +31,7 @@ import {
 import {
   MOON, buildMoonRock, buildCrater, buildMoonFlag, buildCrystalSpire, buildRocket, buildSolarPanel,
   buildSupplyCrates, buildLaserFence, buildLander, buildAlien, buildMoonBase, buildMoonHorizon,
-  moonIceMaterial, moonGroundTexture, moonPisteTexture,
+  moonIceMaterial, moonGroundTexture,
 } from './props-moon.js';
 
 /** Build `n` versions once, then hand out copies (copies are cheap to draw). */
@@ -79,16 +79,8 @@ const SNOW = {
   fog: 0xd8eefe,
   hemi: [0xe8f4ff, 0xb8c8e0],
   sun: 0xfff2dc,
-  ground: { low: 0xa9bddc, high: 0xe2ebf8, texture: () => makeTexture(128, 128, (g, s) => {
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 260; i++) { g.fillStyle = Math.random() < 0.5 ? '#dbe6f6' : '#f6faff'; g.fillRect(Math.random() * s, Math.random() * s, 2 + Math.random() * 3, 2 + Math.random() * 2); }
-  }, 24, 24) },
-  piste: { color: 0xe6eef9, texture: () => makeTexture(128, 128, (g, s) => {
-    g.fillStyle = '#f3f8ff'; g.fillRect(0, 0, s, s);
-    g.fillStyle = '#dfeaf8';
-    for (let y = 0; y < s; y += 16) g.fillRect(0, y, s, 5);
-    for (let i = 0; i < 120; i++) { g.fillStyle = '#ffffff'; g.fillRect(Math.random() * s, Math.random() * s, 2, 2); }
-  }) },
+  ground: { low: 0xa9bddc, high: 0xe2ebf8, texture: snowGroundTexture },
+  piste: { color: 0xe6eef9, texture: snowPisteTexture },
   terrain: { hill: 1.25, bump: 0.42, hump: 1.1, bank: 1 },
   particles: { color: 0xffffff, size: 0.13, fall: 1.2, drift: 0.4, opacity: 0.85 },
   spray: 0xffffff,
@@ -298,7 +290,7 @@ const VOLCANO = {
   sun: 0xffa060,
   podium: 0x6a5a5e,
   ground: { low: LAVA.low, high: LAVA.high, texture: volcanoGroundTexture },
-  piste: { color: LAVA.piste, texture: volcanoPisteTexture },
+  piste: { color: LAVA.piste, texture: ashPisteTexture },
   terrain: { hill: 1.35, bump: 0.5, hump: 1.3, bank: 1.05 },
   particles: { color: 0xffa040, size: 0.11, fall: -1.4, drift: 0.7, opacity: 0.95 },
   spray: 0x8a7d80,

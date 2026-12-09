@@ -316,23 +316,3 @@ export function oilMaterial() {
   return toon(0xffffff, { map: oilTex, outline: false, emissive: 0x0a0812 });
 }
 
-export function dirtGroundTexture() {
-  return makeTexture(128, 128, (g, s) => {
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 260; i++) {
-      g.fillStyle = pick(['rgba(90,70,50,0.25)', 'rgba(255,255,255,0.35)', 'rgba(60,60,70,0.2)']);
-      const r = rand(1, 3.5);
-      g.beginPath(); g.arc(Math.random() * s, Math.random() * s, r, 0, Math.PI * 2); g.fill();
-    }
-  }, 24, 24);
-}
-export function dirtPisteTexture() {
-  return makeTexture(128, 128, (g, s) => {
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
-    g.fillStyle = 'rgba(90,70,50,0.2)';
-    for (let y = 0; y < s; y += 16) g.fillRect(0, y, s, 4);
-    // tire tracks along the road
-    g.fillStyle = 'rgba(70,55,40,0.22)';
-    for (const x of [22, 40, 88, 106]) for (let y = 0; y < s; y += 8) g.fillRect(x, y, 8, 4);
-  });
-}

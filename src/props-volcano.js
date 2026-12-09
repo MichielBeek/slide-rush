@@ -300,11 +300,3 @@ export function volcanoGroundTexture() {
     }
   }, 20, 20);
 }
-export function volcanoPisteTexture() {
-  return makeTexture(128, 128, (g, s) => {
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
-    g.fillStyle = 'rgba(60,40,50,0.14)';
-    for (let y = 0; y < s; y += 16) g.fillRect(0, y, s, 5);
-    for (let i = 0; i < 120; i++) { g.fillStyle = Math.random() < 0.6 ? 'rgba(50,30,40,0.25)' : 'rgba(255,140,60,0.35)'; g.fillRect(Math.random() * s, Math.random() * s, 2, 2); }
-  });
-}

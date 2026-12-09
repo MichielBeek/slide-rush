@@ -7,6 +7,7 @@ import { buildClouds, buildDistanceSign, buildMilestoneArch, buildGift } from '.
 import { worldById, skyTexture } from './worlds.js';
 import { sledById } from './sleds.js';
 import { buildCrack, buildWarningFlag } from './cracks.js';
+import { enhanceSurface, surfaceTime } from './surface.js';
 
 // ---------------------------------------------------------------------
 //  Tuning: change these numbers to make the game easier or harder
@@ -203,6 +204,7 @@ export function createRide({
   groundGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(groundGeo.attributes.position.count * 3), 3));
   const groundMat = toon(0xffffff, { outline: false, map: W.ground.texture() }).clone();
   groundMat.vertexColors = true;
+  enhanceSurface(groundMat, W.id); // extra detail: soft patches, fine grains, glints
   const ground = new THREE.Mesh(groundGeo, groundMat);
   const lowSnow = new THREE.Color(W.ground.low), highSnow = new THREE.Color(W.ground.high), tmpColor = new THREE.Color();
   ground.rotation.x = -Math.PI / 2;
@@ -237,14 +239,14 @@ export function createRide({
   for (let i = 0; i < SEG; i++) {
     for (let j = 0; j < ACROSS - 1; j++) {
       const a = i * ACROSS + j, b = a + 1, c = a + ACROSS, d = c + 1;
-      pisteIdx.push(a, c, b, b, c, d);
+      pisteIdx.push(a, b, c, b, d, c); // counter-clockwise seen from above, so the track faces up
     }
   }
   const pisteGeo = new THREE.BufferGeometry();
   pisteGeo.setAttribute('position', new THREE.BufferAttribute(pistePos, 3));
   pisteGeo.setAttribute('uv', new THREE.BufferAttribute(pisteUv, 2));
   pisteGeo.setIndex(pisteIdx);
-  const piste = new THREE.Mesh(pisteGeo, toon(W.piste.color, { outline: false, map: W.piste.texture() }));
+  const piste = new THREE.Mesh(pisteGeo, enhanceSurface(toon(W.piste.color, { outline: false, map: W.piste.texture() }).clone(), W.id, { track: true }));
   piste.receiveShadow = true;
   piste.frustumCulled = false;
   world.add(piste);
@@ -1032,6 +1034,7 @@ export function createRide({
 
   function update(dt) {
     time += dt;
+    surfaceTime.value = time;
 
     // ----- countdown -----
     if (countdown > 0) {

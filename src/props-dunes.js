@@ -308,24 +308,3 @@ export function quicksandMaterial() {
 }
 
 // Sand texture with wind ripples
-export function sandGroundTexture() {
-  return makeTexture(128, 128, (g, s) => {
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
-    g.strokeStyle = 'rgba(180,120,60,0.22)';
-    g.lineWidth = 3;
-    for (let y = 6; y < s; y += 14) {
-      g.beginPath();
-      for (let x = 0; x <= s; x += 8) g.lineTo(x, y + Math.sin((x / s) * Math.PI * 4 + y) * 3);
-      g.stroke();
-    }
-    for (let i = 0; i < 160; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(160,100,50,0.18)' : 'rgba(255,255,255,0.5)'; g.fillRect(Math.random() * s, Math.random() * s, 2, 2); }
-  }, 24, 24);
-}
-export function sandPisteTexture() {
-  return makeTexture(128, 128, (g, s) => {
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
-    g.fillStyle = 'rgba(190,130,60,0.16)';
-    for (let y = 0; y < s; y += 16) g.fillRect(0, y, s, 5);
-    for (let i = 0; i < 100; i++) { g.fillStyle = 'rgba(170,110,50,0.25)'; g.fillRect(Math.random() * s, Math.random() * s, 2, 2); }
-  });
-}
