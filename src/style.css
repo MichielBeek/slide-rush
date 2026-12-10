@@ -164,6 +164,17 @@ kbd {
   content: ""; position: absolute; left: 18%; right: 18%; top: 50%; height: 0.24rem; border-radius: 1rem;
   background: var(--red); border: 0.1rem solid var(--ink); transform: rotate(-40deg);
 }
+/* Graphics quality: one, two or three stars */
+.gfx-btn { background: linear-gradient(180deg, #8f7bff, #5a3fe0); }
+.gfx-btn span { font-size: 0.78rem; color: #ffd23f; letter-spacing: -0.08em; text-shadow: var(--outline-text); }
+.gfx-btn em {
+  position: absolute; top: 100%; left: 50%; translate: -50% 0.5rem; opacity: 0; pointer-events: none; white-space: nowrap; z-index: 5;
+  font: normal 1rem var(--title); color: #fff; background: #5a3fe0; padding: 0.2rem 0.7rem; border-radius: 999px; border: 0.15rem solid var(--ink);
+}
+.gfx-btn:hover em { opacity: 1; }
+.gfx-btn em.show { animation: gfx-name 1.6s; }
+@keyframes gfx-name { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.screen-ride .gfx-btn { display: none; }
 /* Language switch: a little flag-striped badge saying NL or EN */
 .lang-btn { background: linear-gradient(180deg, #ff5a5f 0 33%, #fff 33% 67%, #3a6dff 67%); }
 .lang-btn span {

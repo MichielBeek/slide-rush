@@ -6,7 +6,12 @@ import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
 import { createRide, nextMilestone, previousMilestone, LEVEL_EVERY, SLED_SIZES } from './ride.js';
 import { createNameplate, PLATE_FONT } from './nameplate.js';
-import { WORLD_LIST, worldById, skyTexture } from './worlds.js';
+import { WORLD_LIST, worldById } from './worlds.js';
+import { createPipeline, QUALITY } from './gfx/pipeline.js';
+import { env, applyMood, moodOf } from './gfx/env.js';
+import { buildSky } from './gfx/sky.js';
+import { createWeather } from './gfx/particles.js';
+import { enhanceSurface, surfaceTime } from './surface.js';
 import { SLEDS, sledById, ABILITIES, pips, fit } from './sleds.js';
 import { sound } from './sound.js';
 import { createTitle } from './title.js';
@@ -28,13 +33,16 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NoToneMapping; // keep colors bright and punchy, cartoon style
 
-// Draws a dark outline around every object, like a cartoon drawing
-const outline = new OutlineEffect(renderer, { defaultThickness: 0.0035, defaultColor: [0.08, 0.08, 0.12] });
+// Turns the 3D scene into the finished picture: outlines, glow, sunbeams, colors...
+const gfx = createPipeline(renderer);
+const QUALITY_KEY = 'slideRush.quality';
+gfx.setQuality(localStorage.getItem(QUALITY_KEY) || 'ultra');
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xd6eeff, 14, 48);
+scene.fog = new THREE.Fog(0xd6eeff, 18, 75);
+scene.add(buildSky());
 
-const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 900);
 camera.position.set(0.3, 1.75, 7.2);
 
 const controls = new OrbitControls(camera, canvas);
@@ -70,29 +78,34 @@ podium.receiveShadow = true;
 scene.add(podium);
 let backdrop = null;
 
-const FLAKES = 1400;
-const flakePos = new Float32Array(FLAKES * 3);
-for (let i = 0; i < FLAKES; i++) flakePos.set([(Math.random() - 0.5) * 30, Math.random() * 14, (Math.random() - 0.5) * 30], i * 3);
-const flakeGeo = new THREE.BufferGeometry();
-flakeGeo.setAttribute('position', new THREE.BufferAttribute(flakePos, 3));
-const flakes = new THREE.Points(flakeGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.06, transparent: true, opacity: 0.9, depthWrite: false }));
-flakes.material.userData.outlineParameters = { visible: false };
-scene.add(flakes);
+// a second, wider step under the podium, with a glowing ring around it
+const step2 = new THREE.Mesh(new THREE.CylinderGeometry(2.62, 2.8, 0.07, 64), podium.material);
+step2.position.y = 0.03;
+step2.receiveShadow = true;
+const glowRing = new THREE.Mesh(new THREE.TorusGeometry(2.37, 0.03, 8, 90), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd27a).multiplyScalar(2) }));
+glowRing.material.userData.outlineParameters = { visible: false };
+glowRing.rotation.x = -Math.PI / 2;
+glowRing.position.y = 0.075;
+scene.add(step2, glowRing);
+
+let weather = null, menuMood = null;
+/** The colors of the light in the menu (called again when you come back from a ride) */
+function menuLight() { if (!title && !ride) applyMood(menuMood, { scene, hemi, sun, rim }); }
 
 function buildBackdrop(W) {
   if (backdrop) {
     scene.remove(backdrop);
-    backdrop.traverse(o => { if (o.isMesh && o.userData.own) o.geometry.dispose(); });
+    backdrop.traverse(o => { if (o.isMesh && o.userData.own) o.geometry.dispose(); o.userData.dispose?.(); if (o.isInstancedMesh) o.dispose(); });
   }
   backdrop = new THREE.Group();
-  scene.background = skyTexture(W);
-  scene.fog.color.set(W.fog);
-  hemi.color.set(W.hemi[0]); hemi.groundColor.set(W.hemi[1]);
-  sun.color.set(W.sun);
+  // here you look straight ahead (not down a mountain), so the sky starts at the horizon
+  menuMood = { ...moodOf(W), band: [-0.02, 0.16, 0.5], el: 0.24, az: -0.6, rays: 0.12, bloom: 0.35, scatter: 0.1, mist: 0.3, sunPow: 2.2, hemiPow: 1.05, sat: 1.18 };
+  applyMood(menuMood, { scene, hemi, sun, rim });
   const pc = PODIUM[W.id] ?? W.podium ?? W.ground.high;
   podium.material = toon(pc, { outlineColor: new THREE.Color(pc).multiplyScalar(0.55).getHex(), thickness: 0.003 });
+  step2.material = podium.material;
 
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), toon(W.ground.high, { outline: false }));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(170, 64), enhanceSurface(toon(W.ground.high, { outline: false }).clone(), W.id));
   ground.userData.own = true;
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -125,10 +138,30 @@ function buildBackdrop(W) {
     w.rotation.y = ry;
     backdrop.add(w);
   }
+  // mountains on the horizon
+  const far = W.horizon();
+  for (const o of [...far.children]) if (o.isMesh && o.position.y > 80) far.remove(o); // (the sky has its own sun)
+  far.scale.set(1, 0.75, 1);
+  backdrop.add(far);
+  // a thick forest behind the first trees
+  for (const proto of W.forest?.() ?? []) {
+    const src = proto.children[0], n = 130, m = new THREE.InstancedMesh(src.geometry, src.material, n), o = new THREE.Object3D();
+    m.userData.own = true;
+    m.frustumCulled = false;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.3, d = 19 + Math.random() ** 1.3 * 90;
+      o.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
+      o.rotation.y = a * 9;
+      o.scale.setScalar(1.1 + Math.random() * 1.3);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    }
+    backdrop.add(m);
+  }
   scene.add(backdrop);
-  flakes.material.color.set(W.particles.color);
-  flakes.material.size = W.particles.size * 0.5;
-  flakes.material.opacity = W.particles.opacity ?? 0.9;
+  weather?.dispose();
+  const P = W.particles;
+  weather = createWeather(scene, { count: gfx.quality.weather * 0.4 | 0, color: P.color, size: P.size * 0.6, fall: P.fall * 0.5, drift: P.drift * 0.6, opacity: P.opacity ?? 0.9, box: [34, 16, 40] });
 }
 
 // ---------- the characters ----------
@@ -747,6 +780,7 @@ function startRide() {
   sound.music(W.id);
   sound.startRide(W.surface);
   ride = createRide({
+    gfx,
     mode,
     riderId: selectedRider,
     front: frontRider,
@@ -852,6 +886,7 @@ function startRide() {
 
 function toMenu() {
   if (ride) { ride.dispose(); ride = null; }
+  menuLight();
   sound.stopRide();
   sound.setTempo(1);
   sound.music('menu');
@@ -878,6 +913,7 @@ showSoundButtons();
 // Language button: switches between Dutch and English and redraws all the text
 function showLanguage() {
   applyStatic();
+  showQuality();
   $('lang-code').textContent = lang.toUpperCase();
   buildWorldTiles();
   buildSledTiles();
@@ -943,7 +979,7 @@ function animateCharacter(ch, id, t, dt) {
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(w, h, false);
+  gfx.resize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   if (title) title.camera.aspect = w / h;
@@ -991,36 +1027,55 @@ function updateHud(dt) {
   if (ui.gameover.hidden) checkProgress(d);
 }
 
+function drawRide(dt) {
+  const over = !ui.gameover.hidden;
+  const speed = paused || over || ride.intro ? 0 : Math.max(0, Math.min(1, (ride.speed - 13) / 17));
+  gfx.render(ride.scene, ride.camera, { dt, speed, blur: over ? 0.55 : paused ? 0.4 : 0 });
+}
+
+// If the computer can't keep up, take the graphics down a step (unless you chose a setting yourself)
+let slowFor = 0;
+function watchSpeed(dt) {
+  if (dt > 0.25 || localStorage.getItem(QUALITY_KEY)) return;
+  slowFor = dt > 1 / 24 ? slowFor + dt : Math.max(0, slowFor - dt * 2);
+  if (slowFor < 5) return;
+  slowFor = 0;
+  const next = { ultra: 'high', high: 'normal' }[gfx.qualityName];
+  if (next) changeQuality(next);
+}
+function changeQuality(name) {
+  gfx.setQuality(name);
+  resize();
+  showQuality();
+}
+function showQuality() {
+  const stars = { ultra: 3, high: 2, normal: 1 }[gfx.qualityName];
+  $('gfx-code').textContent = '★'.repeat(stars);
+  $('toggle-gfx').title = `${t('gfxTitle')}: ${t('gfx_' + gfx.qualityName)}`;
+  $('gfx-name').textContent = t('gfx_' + gfx.qualityName);
+}
+
 function loop() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const real = clock.getDelta(), dt = Math.min(real, 0.05);
+  watchSpeed(real);
   const t = clock.elapsedTime;
 
   if (title) {
     title.update(dt);
-    if (title) outline.render(title.scene, title.camera);
+    if (title) gfx.render(title.scene, title.camera, { dt, speed: title.rush });
     requestAnimationFrame(loop);
     return;
   }
   if (ride) {
     if (!paused) ride.update(dt);
     updateHud(dt);
-    outline.render(ride.scene, ride.camera);
+    drawRide(dt);
     requestAnimationFrame(loop);
     return;
   }
 
-  // Particles in the menu: snow falls, sand blows sideways, dust drifts
-  const P = worldById(worldId).particles;
-  const p = flakeGeo.attributes.position.array;
-  for (let i = 0; i < FLAKES; i++) {
-    p[i * 3 + 1] -= dt * (P.fall * 0.5 + (i % 5) * 0.12);
-    p[i * 3] += (P.drift > 2 ? P.drift * 0.6 : Math.sin(t + i) * 0.1) * dt;
-    if (p[i * 3 + 1] < 0) p[i * 3 + 1] = 14;
-    if (p[i * 3 + 1] > 14) p[i * 3 + 1] = 0; // embers float up
-    if (p[i * 3] > 15) p[i * 3] = -15;
-  }
-  flakeGeo.attributes.position.needsUpdate = true;
-
+  env.u.uTime.value = surfaceTime.value = t;
+  weather.update(dt, camera, t);
   controls.update();
   animateCharacter(dad, 'dad', t, dt);
   animateCharacter(emmy, 'emmy', t, dt);
@@ -1052,7 +1107,8 @@ function loop() {
     pv.group.rotation.y = pv.group.userData.baseRot + Math.sin(t * 0.8) * 0.12;
     pv.group.children[0].userData.animate?.(t);
   }
-  outline.render(scene, camera);
+  // sharp on the riders, soft in the distance
+  gfx.render(scene, camera, { dt, dof: 0.75, focus: camera.position.distanceTo(controls.target), range: 5 });
   requestAnimationFrame(loop);
 }
 
@@ -1066,11 +1122,21 @@ function goFullscreen() {
 }
 $('toggle-full').addEventListener('click', () => { sound.play('click'); if (document.fullscreenElement) document.exitFullscreen(); else goFullscreen(); });
 
+// ---------- graphics quality button ----------
+$('toggle-gfx').addEventListener('click', () => {
+  sound.play('click');
+  const names = Object.keys(QUALITY), next = names[(names.indexOf(gfx.qualityName) + 1) % names.length];
+  localStorage.setItem(QUALITY_KEY, next);
+  changeQuality(next);
+  restartAnim($('gfx-name'), 'show');
+});
+
 // ---------- the title screen ----------
 function endTitle() {
   if (!title) return;
   title.dispose();
   title = null;
+  menuLight();
   window.removeEventListener('keydown', titleKey, true);
   $('title').remove();
   document.body.classList.remove('titling');
@@ -1113,7 +1179,9 @@ $('title').addEventListener('click', titlePress);
 buildWorldTiles();
 buildSledTiles();
 setWorld(worldId);
+title.light();
 setMode(mode);
+showQuality();
 showName('dad');
 showName('emmy');
 $('wallet').textContent = wallet;
@@ -1128,6 +1196,6 @@ controls.addEventListener('start', () => { controls.autoRotate = false; });
 // step(n) moves the game n frames forward by hand (handy when the page runs in a hidden tab).
 function debugStep(n = 1, dt = 1 / 60) {
   for (let i = 0; i < n; i++) { if (ride) { if (!paused) ride.update(dt); updateHud(dt); } }
-  if (ride) outline.render(ride.scene, ride.camera); else outline.render(scene, camera);
+  if (ride) drawRide(dt); else gfx.render(scene, camera, { dt });
 }
-window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, get title() { return title; }, idlers, setPaused, setMode, setWorld, setTab, step: debugStep, renderer };
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, get title() { return title; }, idlers, setPaused, setMode, setWorld, setTab, step: debugStep, renderer, gfx, env };

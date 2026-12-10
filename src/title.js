@@ -2,7 +2,13 @@
 // Papa and Emmy race down the mountain, fly off a ramp, somersault in slow motion and land right in front of you.
 import * as THREE from 'three';
 import { createDad, createEmmy } from './characters.js';
-import { buildClouds, buildMountains, buildRamp, randomTree } from './props.js';
+import { buildRamp } from './props.js';
+import { randomTree, forestTrees, buildMountainRange, buildFluffyClouds } from './gfx/nature.js';
+import { buildSky } from './gfx/sky.js';
+import { createParticles, PIC } from './gfx/particles.js';
+import { enhanceSurface } from './surface.js';
+import { env, applyMood, moodOf } from './gfx/env.js';
+import { worldById } from './worlds.js';
 import { sledById } from './sleds.js';
 import { SLED_SIZES } from './ride.js';
 import { toon } from './toon.js';
@@ -12,25 +18,6 @@ const TAKEOFF = 1.5, LAND = 3.2, END = 4.9; // the moments of the show, in secon
 const TILT = 0.16;                          // how steep the hill is
 const LIP = 1.95, TOUCH = 14;               // where the ramp ends, and where they come down (meters along the hill)
 
-function dot() { // a soft round dot for snow and sparks
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d'), grad = g.createRadialGradient(32, 32, 2, 32, 32, 31);
-  grad.addColorStop(0, '#fff'); grad.addColorStop(0.5, 'rgba(255,255,255,0.85)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-}
-function sunset() {
-  const c = document.createElement('canvas');
-  c.width = 2; c.height = 256;
-  const g = c.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 256);
-  [[0, '#1c1258'], [0.35, '#5a2a9c'], [0.62, '#e0559a'], [0.85, '#ffa25e'], [1, '#ffd98a']].forEach(s => grad.addColorStop(...s));
-  g.fillStyle = grad; g.fillRect(0, 0, 2, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 /**
  * @param onSound(name)  plays a sound
  * @param onSlam()       the moment they land: the big letters smash into the picture
@@ -38,9 +25,17 @@ function sunset() {
  */
 export function createTitle({ onSound, onSlam, onEnd }) {
   const scene = new THREE.Scene();
-  scene.background = sunset();
+  scene.add(buildSky());
   scene.fog = new THREE.Fog(0xe79ac0, 40, 150);
-  scene.add(new THREE.HemisphereLight(0xffe0f0, 0xa99be0, 1.5));
+  const hemi = new THREE.HemisphereLight(0xffe0f0, 0xa99be0, 1.5);
+  scene.add(hemi);
+  // a warm evening: the sun hangs low behind them
+  const C = h => new THREE.Color(h);
+  const mood = {
+    ...moodOf(worldById('snow'), 'golden'), band: [-0.06, 0.12, 0.6], el: 0.07, az: -0.3,
+    top: C(0x2a1a86), mid: C(0xf0609c), low: C(0xffc070), fog: C(0xf2a6b8), mistCol: C(0xffb8a8), cloudLit: C(0xffd0b0), cloudShade: C(0x9a4fb0), stars: 0.5,
+    sun: C(0xffdcc0), hemiSky: C(0xffe2f0), hemiGround: C(0xb49cf0), sunPow: 2.1, hemiPow: 1.5, light: C(0xfff4ec), dark: C(0xe0d4ff), rays: 0.4, vig: 0.25,
+  };
   const sun = new THREE.DirectionalLight(0xffe2b8, 2.4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -53,7 +48,7 @@ export function createTitle({ onSound, onSlam, onEnd }) {
   const hill = new THREE.Group();
   hill.rotation.x = TILT;
   scene.add(hill);
-  const snow = new THREE.Mesh(new THREE.PlaneGeometry(300, 240), toon(0xf1f0ff, { outline: false }));
+  const snow = new THREE.Mesh(new THREE.PlaneGeometry(300, 240), enhanceSurface(toon(0xf1f0ff, { outline: false }).clone(), 'snow'));
   snow.rotation.x = -Math.PI / 2;
   snow.position.z = -60;
   snow.receiveShadow = true;
@@ -70,7 +65,9 @@ export function createTitle({ onSound, onSlam, onEnd }) {
   jump.rotation.y = Math.PI;
   jump.scale.set(2.2, 1.6, 1.3);
   hill.add(jump);
-  scene.add(buildMountains(), buildClouds(10, 0xffc4de));
+  const range = buildMountainRange(), clouds = buildFluffyClouds(10);
+  range.scale.set(1.2, 0.8, 1.2);
+  scene.add(range, clouds);
 
   // ---------- Papa and Emmy on their sleds ----------
   const sled = sledById('classic');
@@ -88,34 +85,12 @@ export function createTitle({ onSound, onSlam, onEnd }) {
   });
 
   // ---------- particles: snow spray, the big splash and fireworks ----------
-  const tex = dot();
-  function points(n, size) {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-999), 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-    const mat = new THREE.PointsMaterial({ size, map: tex, vertexColors: true, transparent: true, depthWrite: false, fog: false });
-    mat.userData.outlineParameters = { visible: false };
-    const p = new THREE.Points(geo, mat);
-    p.frustumCulled = false;
-    hill.add(p);
-    return geo.attributes;
-  }
+  const parts = createParticles(hill, 1800);
   const R = (a, b) => a + Math.random() * (b - a);
-  const SPRAY = 420, sprayAt = points(SPRAY, 0.22);
-  const spray = Array.from({ length: SPRAY }, (_, i) => ({ born: R(0.1, TAKEOFF), a: actors[i % 2], vx: R(-2.2, 2.2), vy: R(1, 3.6), vz: R(0, 6) }));
-  const SPLASH = 420, splashAt = points(SPLASH, 0.3);
-  const splash = Array.from({ length: SPLASH }, (_, i) => { const w = R(0, 6.28), f = R(1, 6); return { x: (i % 2 ? 1 : -1) * 1.1, vx: Math.cos(w) * f, vz: Math.sin(w) * f + 2.5, vy: R(2, 8) }; });
   const BURSTS = [ // when, x, y, z, color
     [1.95, -7, 8, -6, 0xffd23f], [2.35, 6, 9, -10, 0xff4fa3], [2.75, -2, 11, -14, 0x45e0ff],
     [3.25, -10, 9, -12, 0xff7a3d], [3.3, 10, 9, -12, 0x7dff6b], [3.65, 0, 12, -16, 0xffd23f], [4.0, -7, 10, -10, 0xc58bff], [4.3, 8, 11, -12, 0x45e0ff],
   ];
-  const PER = 90, boomAt = points(BURSTS.length * PER, 0.75);
-  const sparks = BURSTS.flatMap(([at, x, y, z, color]) => Array.from({ length: PER }, () => ({
-    at, x, y, z, d: new THREE.Vector3().randomDirection().multiplyScalar(R(7, 12)), c: new THREE.Color(Math.random() < 0.25 ? 0xffffff : color),
-  })));
-
-  sparks.forEach((p, i) => boomAt.color.setXYZ(i, p.c.r, p.c.g, p.c.b));
-
   // ---------- where everyone is at time t ----------
   function follow(a, t) {
     const { side } = a, o = { x: 0, y: 0, z: 0, yaw: Math.PI, pitch: 0, roll: 0 };
@@ -182,27 +157,29 @@ export function createTitle({ onSound, onSlam, onEnd }) {
     }
   }
 
-  function moveParticles(t) {
-    spray.forEach((p, i) => {
-      const s = t - p.born;
-      if (s < 0 || s > 0.8) { sprayAt.position.setXYZ(i, 0, -999, 0); return; }
-      const o = follow(p.a, p.born);
-      sprayAt.position.setXYZ(i, o.x + p.vx * s, Math.max(0, o.y + p.vy * s - 4.5 * s * s), o.z - 0.4 - p.vz * s);
-    });
-    splash.forEach((p, i) => {
-      const s = t - LAND;
-      if (s < 0 || s > 1.7) { splashAt.position.setXYZ(i, 0, -999, 0); return; }
-      splashAt.position.setXYZ(i, p.x + p.vx * s, p.vy * s - 5 * s * s + 0.05, TOUCH + 0.6 + p.vz * s);
-    });
-    sparks.forEach((p, i) => {
-      const s = t - p.at;
-      if (s < 0 || s > 1.3 || (s > 0.8 && Math.sin(s * 45 + i * 2) < 0)) { // gone, or twinkling
-        boomAt.position.setXYZ(i, 0, -999, 0); return;
+  // snow spray behind the sleds while they race down, the big splash, and the fireworks
+  let burst = 0, splashed = false;
+  function moveParticles(t, dt) {
+    if (t > 0.05 && t < TAKEOFF) for (const a of actors) {
+      const o = follow(a, t);
+      for (let n = dt * 130; n > Math.random(); n--) parts.add({ pic: Math.random() < 0.25 ? PIC.chunk : PIC.puff, x: o.x + R(-0.4, 0.4), y: o.y + 0.1, z: o.z - 0.4, vx: R(-2.4, 2.4), vy: R(1, 3.6), vz: R(-5, 0), size: R(0.12, 0.34), grow: 2.4, life: R(0.5, 0.9), gravity: 5, drag: 0.8, spin: R(-4, 4) });
+    }
+    if (!splashed && t >= LAND) {
+      splashed = true;
+      for (let i = 0; i < 130; i++) {
+        const w = R(0, 6.28), f = R(2.5, 8), chunk = i % 3 === 0;
+        parts.add({ pic: chunk ? PIC.chunk : PIC.puff, x: (i % 2 ? 1 : -1) * 1.1, y: 0.1, z: TOUCH + 0.6, vx: Math.cos(w) * f, vz: Math.sin(w) * f + 2, vy: R(1.5, 8), size: chunk ? R(0.08, 0.22) : R(0.18, 0.42), grow: chunk ? 1 : 2, life: R(0.5, 1), gravity: 9, drag: 0.7, spin: R(-5, 5) });
       }
-      const far = (1 - Math.exp(-2.6 * s)) / 2.6 * 1.6;
-      boomAt.position.setXYZ(i, p.x + p.d.x * far, p.y + p.d.y * far - 1.1 * s * s, p.z + p.d.z * far);
-    });
-    for (const at of [sprayAt, splashAt, boomAt]) at.position.needsUpdate = true;
+    }
+    while (burst < BURSTS.length && t >= BURSTS[burst][0]) {
+      const [, x, y, z, color] = BURSTS[burst++], d = new THREE.Vector3();
+      parts.add({ pic: PIC.dot, x, y, z, size: 2.4, grow: 1.6, life: 0.35, color, add: 2.5, fadeIn: 0.01 });
+      for (let i = 0; i < 120; i++) {
+        d.randomDirection().multiplyScalar(R(9, 15));
+        parts.add({ pic: i % 3 ? PIC.dot : PIC.star, x, y, z, vx: d.x, vy: d.y, vz: d.z, size: R(0.25, 0.6), grow: 0.5, life: R(0.9, 1.5), color: Math.random() < 0.25 ? 0xffffff : color, add: 2.2, drag: 1.9, gravity: 1.6, flicker: i % 4 ? 0 : 30, fadeIn: 0.01 });
+      }
+    }
+    parts.update(dt);
   }
 
   function moveCamera(t, idle) {
@@ -242,11 +219,14 @@ export function createTitle({ onSound, onSlam, onEnd }) {
   const CUES = [[0, 'titleGo'], [TAKEOFF, 'launch'], [TAKEOFF + 0.25, 'slowmo'], [LAND, 'boom'], [LAND + 0.15, 'record'], ...BURSTS.map(b => [b[0], 'firework'])].sort((a, b) => a[0] - b[0]);
   let t = 0, idle = 0, playing = false, over = false, cue = 0, slammed = false;
   hill.updateMatrixWorld(true);
-  function show() { moveActors(t, idle); moveParticles(t); moveCamera(t, idle); }
-  show();
+  function show(dt) { env.u.uTime.value = idle + t; moveActors(t, idle); moveParticles(t, dt); moveCamera(t, idle); }
+  const light = () => applyMood(mood, { scene, hemi, sun });
+  light();
+  show(0);
 
   return {
-    scene, camera,
+    scene, camera, light,
+    get rush() { return t > 0.2 && t < TAKEOFF ? 0.9 : t > TAKEOFF && t < LAND ? 0.25 : 0; }, // how fast the edges streak past
     get time() { return t; },
     get playing() { return playing; },
     start() { playing = true; },
@@ -260,8 +240,8 @@ export function createTitle({ onSound, onSlam, onEnd }) {
         if (!slammed && t >= LAND) { slammed = true; onSlam?.(); }
         if (t >= END) { this.skip(); return; }
       }
-      show();
+      show(dt);
     },
-    dispose() { scene.traverse(o => o.geometry?.dispose()); tex.dispose(); scene.background.dispose(); sun.shadow.map?.dispose(); },
+    dispose() { scene.traverse(o => o.geometry?.dispose()); parts.dispose(); range.userData.dispose(); sun.shadow.map?.dispose(); },
   };
 }

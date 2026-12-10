@@ -1,6 +1,7 @@
 // The deep valley far below, seen beyond the end of the slope. This is what makes
 // it look like you are high up on a steep mountain: you look DOWN on the land.
 import * as THREE from 'three';
+import { env } from './gfx/env.js';
 
 const R = (a, b) => a + Math.random() * (b - a);
 
@@ -59,13 +60,13 @@ export function buildValley(world) {
   const tex = valleyTexture(world.id);
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { map: { value: tex }, haze: { value: new THREE.Color(world.fog) }, move: { value: new THREE.Vector2() } },
+    uniforms: { map: { value: tex }, haze: { value: new THREE.Color(world.fog) }, move: { value: new THREE.Vector2() }, uAmb: env.u.uAmb },
     vertexShader: `varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     // close by it melts into the mist at the end of the slope; far away it fades into the sky
-    fragmentShader: `uniform sampler2D map; uniform vec3 haze; uniform vec2 move; varying vec2 vP;
+    fragmentShader: `uniform sampler2D map; uniform vec3 haze, uAmb; uniform vec2 move; varying vec2 vP;
       void main() {
         float r = length(vP);
-        vec3 col = texture2D(map, (vP + move) / 420.0).rgb;
+        vec3 col = texture2D(map, (vP + move) / 420.0).rgb * uAmb;
         float h = max(smoothstep(250.0, 170.0, r) * 0.9, smoothstep(300.0, 800.0, r) * 0.85);
         gl_FragColor = vec4(mix(col, haze, 0.1 + 0.9 * h), smoothstep(860.0, 560.0, r));
         #include <colorspace_fragment>
@@ -76,6 +77,7 @@ export function buildValley(world) {
   m.rotation.x = -Math.PI / 2;
   m.frustumCulled = false;
   m.userData.scroll = (x, z) => mat.uniforms.move.value.set(x, -z);
+  m.userData.haze = mat.uniforms.haze.value; // the color of the mist (changes with the time of day)
   m.userData.dispose = () => { tex.dispose(); mat.dispose(); m.geometry.dispose(); };
   return m;
 }

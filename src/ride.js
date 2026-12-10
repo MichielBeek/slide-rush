@@ -3,15 +3,20 @@
 import * as THREE from 'three';
 import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
-import { buildClouds, buildDistanceSign, buildGift, buildHeart } from './props.js';
+import { buildDistanceSign, buildGift, buildHeart } from './props.js';
 import { createIntro } from './intro.js';
 import { buildArch } from './arches.js';
-import { worldById, skyTexture, makeMover } from './worlds.js';
+import { worldById, makeMover } from './worlds.js';
 import { sledById } from './sleds.js';
 import { buildCrack, buildWarningFlag } from './cracks.js';
 import { enhanceSurface, surfaceTime } from './surface.js';
 import { detailKit } from './details.js';
 import { buildValley } from './valley.js';
+import { env, applyMood, moodAt, sunOffset } from './gfx/env.js';
+import { buildSky } from './gfx/sky.js';
+import { buildFluffyClouds } from './gfx/nature.js';
+import { createParticles, createWeather, PIC } from './gfx/particles.js';
+import { QUALITY } from './gfx/pipeline.js';
 
 // ---------------------------------------------------------------------
 //  Tuning: change these numbers to make the game easier or harder
@@ -144,21 +149,6 @@ const isMilestone = m => m % CHECKPOINT_EVERY === 0;
 // ---------------------------------------------------------------------
 //  Textures drawn in code
 // ---------------------------------------------------------------------
-// A soft round dot, for snowflakes and snow spray
-const dotTex = () => {
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const g = c.getContext('2d');
-  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.55, 'rgba(255,255,255,0.9)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 32, 32);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-};
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
@@ -201,29 +191,41 @@ function sit(rider, spread = 0) {
  */
 export function createRide({
   mode = 'solo', riderId = 'dad', worldId = 'snow', sleds = {}, names = {}, colors = {}, front = 'emmy',
-  onGameOver, onCountdown, onEvent, onIntro, introAct,
+  onGameOver, onCountdown, onEvent, onIntro, introAct, gfx = null,
 }) {
+  const Q = gfx?.quality ?? QUALITY.high; // how fancy the graphics may be
   const W = worldById(worldId);
   TERRAIN = W.terrain;
   terrainSeed = Math.random() * 100;
   const G = GRAVITY * (W.gravity ?? 1); // the Moon has low gravity
   const scene = new THREE.Scene();
-  scene.background = skyTexture(W);
+  const dome = buildSky();
+  scene.add(dome);
   scene.fog = new THREE.Fog(W.fog, 55, 175);
 
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1000);
 
   // Light
-  scene.add(new THREE.HemisphereLight(W.hemi[0], W.hemi[1], 1.3));
+  const hemi = new THREE.HemisphereLight(W.hemi[0], W.hemi[1], 1.3);
+  scene.add(hemi);
   const rim = new THREE.DirectionalLight(0xcfe6ff, 1.2);
   rim.position.set(-3, 4, 6);
   scene.add(rim);
   const sun = new THREE.DirectionalLight(W.sun, 2.6);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 90 });
-  sun.shadow.bias = -0.0008;
+  sun.shadow.mapSize.set(Q.shadow, Q.shadow);
+  const SHADOW = 34; // how far around the riders things cast shadows
+  Object.assign(sun.shadow.camera, { left: -SHADOW, right: SHADOW, top: SHADOW, bottom: -SHADOW, near: 1, far: 130 });
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
+  let mood = null, introOn = true;
+  function setMood(d) {
+    mood = moodAt(W, d);
+    if (introOn) mood = { ...mood, band: [-0.1, 0.12, 0.7] }; // in the show you look up the mountain
+    applyMood(mood, { scene, hemi, sun, rim });
+    valley.userData.haze.copy(mood.fog);
+  }
 
   const mountains = W.horizon();
   mountains.scale.set(1.9, 0.95, 1.9); // far away, on the other side of the valley
@@ -234,7 +236,7 @@ export function createRide({
   scene.add(mountains);
   const valley = buildValley(W);
   scene.add(valley);
-  const clouds = buildClouds(W.clouds, W.cloudColor);
+  const clouds = buildFluffyClouds(W.clouds);
   scene.add(clouds);
 
   // Everything on the mountain lives in a tilted group, so "forward" is downhill.
@@ -279,7 +281,11 @@ export function createRide({
   }
 
   // ---------- groomed piste: a ribbon that follows the winding, bumpy track ----------
-  const SEG = 205, STEP = 1, ACROSS = 13;
+  const SEG = 205, STEP = 1;
+  // where the points across the track are: 13 on the track itself, and a bank of pushed-aside snow on both sides
+  const PW = HALF_WIDTH + 0.6, BANKS = [[0.3, 0.75], [0.75, 1], [1.3, 0.55], [2.1, -0.6]]; // [how far out, how high]
+  const COLS = [...BANKS.map(([o, h]) => [-PW - o, h]).reverse(), ...Array.from({ length: 13 }, (_, j) => [-PW + (j / 12) * 2 * PW, 0]), ...BANKS.map(([o, h]) => [PW + o, h])];
+  const ACROSS = COLS.length;
   const pistePos = new Float32Array((SEG + 1) * ACROSS * 3);
   const pisteUv = new Float32Array((SEG + 1) * ACROSS * 2);
   const pisteIdx = [];
@@ -307,18 +313,17 @@ export function createRide({
 
   function updatePiste(frontZ, backZ) {
     const start = Math.ceil((backZ + 16) / STEP) * STEP;
-    const w = HALF_WIDTH + 0.6;
     for (let i = 0; i <= SEG; i++) {
       const z = start - i * STEP;
       const cx = trackCenter(z);
       for (let j = 0; j < ACROSS; j++) {
-        const t = j / (ACROSS - 1);
-        const x = cx - w + t * 2 * w;
-        const k = i * ACROSS + j;
+        const [off, up] = COLS[j];
+        const x = cx + off, k = i * ACROSS + j;
+        const lump = up ? up * (0.2 + 0.09 * Math.sin(z * 1.9 + off) + 0.07 * Math.sin(z * 0.83 - off * 2)) : 0;
         pistePos[k * 3] = x;
-        pistePos[k * 3 + 1] = groundHeight(x, z) + 0.02;
+        pistePos[k * 3 + 1] = groundHeight(x, z) + 0.02 + lump;
         pistePos[k * 3 + 2] = z;
-        pisteUv[k * 2] = t;
+        pisteUv[k * 2] = (off + PW) / (2 * PW);
         pisteUv[k * 2 + 1] = -z / 6;
       }
     }
@@ -355,6 +360,30 @@ export function createRide({
     decor.push(obj);
     return obj;
   }
+  // The deep forest: hundreds of simple trees that are drawn all at once
+  const forest = (W.forest?.() ?? []).map(proto => {
+    const src = proto.children[0], n = Math.ceil(Q.forest / 2);
+    const m = new THREE.InstancedMesh(src.geometry, src.material, n);
+    m.frustumCulled = false;
+    const nowhere = new THREE.Matrix4().makeTranslation(0, -9999, 0);
+    for (let i = 0; i < n; i++) m.setMatrixAt(i, nowhere);
+    m.renderOrder = -1;
+    world.add(m);
+    return { m, n, next: 0 };
+  });
+  const fPos = new THREE.Vector3(), fQuat = new THREE.Quaternion(), fScale = new THREE.Vector3(), fMat = new THREE.Matrix4(), fEul = new THREE.Euler();
+  function plantForest(cx, z, s, open) {
+    if (!forest.length) return;
+    const n = Math.round(Q.forest / 110) + (open ? -1 : 0);
+    for (let i = 0; i < n; i++) {
+      const F = pick(forest), x = cx + s * (HALF_WIDTH + (open ? 16 : 10) + Math.random() ** 1.4 * 44), zz = z - rand(0, 3.5);
+      const k = rand(1.1, 2.5);
+      fMat.compose(fPos.set(x, groundHeight(x, zz) - 0.15, zz), fQuat.setFromEuler(fEul.set(-SLOPE, rand(0, 6.3), 0, 'XYZ')), fScale.set(k, k * rand(0.9, 1.2), k));
+      F.m.setMatrixAt(F.next, fMat);
+      F.m.instanceMatrix.needsUpdate = true;
+      F.next = (F.next + 1) % F.n;
+    }
+  }
   function spawnDecor(z) {
     const cx = trackCenter(z);
     const yaw = trackYaw(z);
@@ -362,10 +391,12 @@ export function createRide({
       // trees: one or two rows, all kinds mixed
       // (now and then an open stretch, where you look out over the valley)
       const open = Math.sin(z / 23 + s * 1.7) + Math.sin(z / 9.7) * 0.4 > 0.35;
-      const rows = open ? (Math.random() < 0.15 ? 1 : 0) : Math.random() < 0.6 ? 2 : 1;
+      const rows = open ? (Math.random() < 0.15 ? 1 : 0) : Math.random() < 0.65 ? 2 : 1;
+      plantForest(cx, z, s, open);
       for (let r = 0; r < rows; r++) {
         const off = HALF_WIDTH + 2.4 + r * rand(3, 9) + rand(0, 1.5);
         const t = addDecor(W.tree(), cx + s * off, z + rand(0, 2));
+        t.userData.tree = true;
         t.scale.setScalar(rand(1, 2.2));
         t.rotation.y = Math.random() * Math.PI;
       }
@@ -679,6 +710,10 @@ export function createRide({
     gifts.splice(i, 1);
     g.userData.pop = 0;
     popping.push(g);
+    const gp = g.position, heart = g.userData.kind === 'heart';
+    sparkle(gp.x, gp.y, gp.z, 22, heart ? [0xff5a86, 0xffffff, 0xffb3c8] : [0xffd23f, 0xff8a1f, 0xffffff], 5, 0.42);
+    ring(gp.x, gp.y, gp.z, heart ? 0xff5a86 : 0xffd23f, 0.5);
+    if (!heart) confetti(gp.x, gp.y, gp.z, 10, 4);
     if (g.userData.kind === 'heart') {
       if (isOver()) return; // too late!
       lives++;
@@ -701,6 +736,7 @@ export function createRide({
       tw.scale.set(0.5 * blink + 0.05, 1.4 * blink + 0.05, 0.5 * blink + 0.05);
       tw.rotation.y = time * 3;
       tw.position.y = 0.28 + bob;
+      if (Math.random() < dt * 1.6) parts.add({ pic: PIC.star, x: g.position.x + rand(-0.5, 0.5), y: g.position.y + rand(-0.2, 0.6), z: g.position.z + rand(-0.4, 0.4), vy: 0.6, size: rand(0.08, 0.2), life: 0.7, color: 0xffe9a0, add: 1.5, spin: 2, fadeIn: 0.2 });
       for (const pl of players) {
         if (pl.crashed) continue;
         const dx = g.position.x - pl.x, dz = g.position.z - pl.z;
@@ -725,71 +761,100 @@ export function createRide({
     }
   }
 
-  // ---------- snow spray behind the sleds ----------
-  const SPRAY = 240;
-  const sprayPos = new Float32Array(SPRAY * 3).fill(-999);
-  const sprayVel = new Float32Array(SPRAY * 3);
-  const sprayLife = new Float32Array(SPRAY);
-  const sprayGeo = new THREE.BufferGeometry();
-  sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
-  const dot = dotTex();
-  const spray = new THREE.Points(sprayGeo, new THREE.PointsMaterial({ color: W.spray, size: 0.16, map: dot, transparent: true, opacity: 0.95, depthWrite: false }));
-  spray.material.userData.outlineParameters = { visible: false };
-  spray.frustumCulled = false;
-  world.add(spray);
-  let sprayNext = 0;
+  // ---------- particles: powder snow, sparks, confetti ----------
+  const sprayColor = new THREE.Color(W.spray), sprayShade = sprayColor.clone().multiply(new THREE.Color(0.5, 0.64, 1));
+  if (sprayShade.b < sprayShade.g) sprayShade.copy(sprayColor).multiplyScalar(0.6);
+  const parts = createParticles(world, Q.post ? 1600 : 700, sprayShade);
+  const many = Q.post ? 1 : 0.5; // fewer particles on slow computers
+  /** Puffs of powder (and a few chunks) thrown up around a spot */
+  function powder(x, y, z, n, { spread = 1, up = 2, vx = 0, vz = 0, size = 0.3, life = 0.7 } = {}) {
+    for (let i = 0; i < n * many; i++) {
+      const a = Math.random() * 6.28, f = Math.sqrt(Math.random()) * spread;
+      const chunk = Math.random() < 0.28;
+      parts.add(chunk ? {
+        pic: PIC.chunk, x, y: y + 0.05, z, vx: vx + Math.sin(a) * f * 1.3, vz: vz + Math.cos(a) * f * 1.3, vy: up * rand(0.7, 1.9), size: rand(0.05, 0.13), life: rand(0.5, 1), color: sprayColor, gravity: 12, spin: rand(-9, 9), floor: groundHeight,
+      } : {
+        pic: PIC.puff, x: x + Math.sin(a) * f * 0.06, y: y + rand(0, 0.12), z: z + Math.cos(a) * f * 0.06, vx: vx + Math.sin(a) * f, vz: vz + Math.cos(a) * f, vy: up * rand(0.2, 1),
+        size: size * rand(0.5, 1.1), grow: rand(1.8, 3), life: life * rand(0.6, 1.25), color: sprayColor, alpha: 0.85, gravity: 2.2, drag: 1.9, spin: rand(-1.5, 1.5),
+      });
+    }
+  }
+  function emitSpray(pl, n, strength) {
+    powder(pl.x, pl.alt + 0.08, pl.z + pl.length * 0.3, n * 0.9, { spread: 2 * strength, up: 1.6 * strength, vx: pl.vx * 0.2, vz: -pl.speed * 0.25, size: 0.36 });
+  }
+  // what the runners throw up all the time: a plume behind, and a fan of snow in the bends
+  function slideSpray(pl, dt) {
+    const turn = Math.min(1.4, Math.abs(pl.vx) / 5), side = Math.sign(pl.vx) || 1;
+    let n = dt * (6 + pl.speed * 1.7 + turn * 55) * many;
+    while (n > 0) {
+      if (n < 1 && Math.random() > n) break;
+      n--;
+      const s = Math.random() < 0.5 ? -1 : 1, carve = Math.random() < turn * 0.6;
+      const x = pl.x + s * pl.cfg.sled.width * 0.42, z = pl.z + rand(-0.1, 0.5) * pl.length;
+      if (carve) parts.add({
+        pic: Math.random() < 0.3 ? PIC.chunk : PIC.puff, x: pl.x - side * pl.cfg.sled.width * 0.5, y: pl.alt + 0.1, z, vx: -side * rand(1, 3.4) * turn + pl.vx * 0.4, vy: rand(1.4, 3.6) * (0.5 + turn * 0.5), vz: -pl.speed * rand(0.3, 0.6),
+        size: rand(0.12, 0.3), grow: 2.6, life: rand(0.4, 0.8), color: sprayColor, alpha: 0.9, gravity: 6, drag: 1.2, spin: rand(-4, 4),
+      });
+      else parts.add({ pic: PIC.puff, x, y: pl.alt + 0.06, z, vx: s * rand(0.1, 0.7), vy: rand(0.2, 0.9), vz: -pl.speed * rand(0.1, 0.3), size: rand(0.1, 0.22), grow: 3.6, life: rand(0.4, 0.9), color: sprayColor, alpha: 0.6, gravity: 0.6, drag: 1.5, spin: rand(-1, 1) });
+    }
+    // wind rushing past at high speed
+    if (pl.speed > 17 && Math.random() < dt * (pl.speed - 15) * 2.2) {
+      const a = rand(-0.2, 3.34), far = rand(2.6, 5.5);
+      parts.add({ pic: PIC.streak, x: pl.x + Math.cos(a) * far * 1.3, y: pl.alt + 0.4 + Math.sin(a) * far * 0.7, z: pl.z - rand(8, 22), vx: 0, vy: 0, vz: pl.speed * 0.6, size: rand(0.03, 0.06), life: rand(0.35, 0.6), color: 0xffffff, alpha: 0.3, stretch: 0.16, add: 0.6, turn: 0 });
+    }
+  }
+  const PARTY = [0xff4fa3, 0xffd23f, 0x45b3ff, 0x22c55e, 0x7a4dff, 0xff8a1f];
+  function confetti(x, y, z, n, power, aim = 0) {
+    for (let i = 0; i < n * many; i++) parts.add({
+      pic: PIC.confetti, x, y, z, vx: aim * rand(1, 5) + rand(-2, 2), vy: power * rand(0.5, 1.2), vz: rand(-9, 1), size: rand(0.12, 0.24), life: rand(1.3, 2.4), color: pick(PARTY), gravity: 6.5, drag: 0.9, spin: rand(-12, 12), flicker: rand(8, 16), add: 0.15,
+    });
+  }
+  function sparkle(x, y, z, n, colors, power = 4, size = 0.3) {
+    for (let i = 0; i < n * many; i++) {
+      const a = Math.random() * 6.28, b = rand(-0.5, 1), f = power * rand(0.35, 1);
+      parts.add({ pic: Math.random() < 0.6 ? PIC.star : PIC.dot, x, y, z, vx: Math.cos(a) * f, vy: b * f, vz: Math.sin(a) * f - 6, size: size * rand(0.4, 1.1), grow: 0.4, life: rand(0.35, 0.8), color: pick(colors), drag: 2.5, gravity: 2, spin: rand(-6, 6), add: 2 });
+    }
+  }
+  const ring = (x, y, z, color, size, life = 0.45, vz = -8) => parts.add({ pic: PIC.ring, x, y, z, vz, size, grow: 5, life, color, add: 1.4, turn: 0, fadeIn: 0.01 });
 
   // ---------- weather around the camera: snowfall, blowing sand or drifting dust ----------
   const P = W.particles;
-  const FLAKES = 450, BOX = { x: 44, y: 22, z: 50 };
-  const flakePos = new Float32Array(FLAKES * 3);
-  for (let i = 0; i < FLAKES; i++) flakePos.set([rand(-1, 1) * BOX.x / 2, rand(-1, 1) * BOX.y / 2, rand(-1, 1) * BOX.z / 2], i * 3);
-  const flakeGeo = new THREE.BufferGeometry();
-  flakeGeo.setAttribute('position', new THREE.BufferAttribute(flakePos, 3));
-  const snowfall = new THREE.Points(flakeGeo, new THREE.PointsMaterial({ color: P.color, size: P.size, map: dot, transparent: true, opacity: P.opacity, depthWrite: false }));
-  snowfall.material.userData.outlineParameters = { visible: false };
-  snowfall.frustumCulled = false;
-  scene.add(snowfall);
-  function updateSnowfall(dt) {
-    const c = camera.position;
-    const wrap = (v, cv, size) => { const r = v - cv; return r < -size / 2 ? v + size : r > size / 2 ? v - size : v; };
-    for (let i = 0; i < FLAKES; i++) {
-      const k = i * 3;
-      const wind = P.drift > 2 ? P.drift * (0.7 + (i % 3) * 0.2) : Math.sin(time * 0.7 + i) * P.drift;
-      flakePos[k] = wrap(flakePos[k] + wind * dt, c.x, BOX.x);
-      flakePos[k + 1] = wrap(flakePos[k + 1] - (P.fall + (i % 5) * P.fall * 0.2) * dt, c.y, BOX.y);
-      flakePos[k + 2] = wrap(flakePos[k + 2], c.z - 10, BOX.z);
-    }
-    flakeGeo.attributes.position.needsUpdate = true;
-  }
-  function emitSpray(pl, n, strength) {
-    for (let i = 0; i < n; i++) {
-      const k = sprayNext; sprayNext = (sprayNext + 1) % SPRAY;
-      const side = Math.random() < 0.5 ? -1 : 1;
-      sprayPos.set([pl.x + side * pl.cfg.sled.width * 0.45, pl.alt + 0.08, pl.z + pl.length * 0.45], k * 3);
-      sprayVel.set([side * (0.5 + Math.random()) * strength - pl.vx * 0.3, 1 + Math.random() * 2 * strength, 1 + Math.random() * 2], k * 3);
-      sprayLife[k] = 0.4 + Math.random() * 0.4;
-    }
-  }
+  const weather = createWeather(scene, { count: Q.weather, color: P.color, size: P.size * 1.15, fall: P.fall, drift: P.drift, opacity: P.opacity, add: W.id === 'volcano' ? 1.5 : 0 });
 
   // ---------- tracks in the snow behind each sled ----------
-  // A strip of the last few meters the sled slid over: two thin grooves that fade out.
-  const TRAIL_N = 90;
+  // A strip of the last few meters the sled slid over: two grooves, carved into the snow,
+  // with a little wall of snow on both sides. They fade out further back.
+  const TRAIL_N = 130;
   const trailColor = new THREE.Color(W.trail ?? 0x5d7aa8);
+  const trailMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    uniforms: { uGroove: { value: trailColor }, uSnow: { value: sprayColor }, uAmb: env.u.uAmb, uSunCol: env.u.uSunCol },
+    vertexShader: `attribute vec3 aT; varying vec3 vT; void main() { vT = aT; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform vec3 uGroove, uSnow, uAmb, uSunCol; varying vec3 vT; // across (-1..1), strength, meters
+      float h(float n) { return fract(sin(n * 91.7) * 4371.3); }
+      float noise(float x) { float i = floor(x), f = fract(x); return mix(h(i), h(i + 1.0), f * f * (3.0 - 2.0 * f)); }
+      void main() {
+        float side = vT.x + (noise(vT.z * 4.0) - 0.5) * 0.22, u = abs(side);
+        float groove = smoothstep(0.5, 0.4, u), wall = smoothstep(0.4, 0.52, u) * smoothstep(1.0, 0.72, u + (noise(vT.z * 2.3 + sign(side) * 9.0) - 0.5) * 0.35);
+        vec3 deep = mix(uGroove, uGroove * 0.62, smoothstep(0.1, 0.45, side)) * uAmb;   // one wall of the groove lies in the shade
+        vec3 bank = side < 0.0 ? uSnow * mix(vec3(1.0), uSunCol, 0.35) * uAmb : mix(uGroove, uSnow, 0.55) * uAmb;
+        float a = groove * 0.62 + wall * (side < 0.0 ? 0.85 : 0.5);
+        gl_FragColor = vec4(mix(bank, deep, groove), a * vT.y);
+        #include <colorspace_fragment>
+      }`,
+  });
+  trailMat.userData.outlineParameters = { visible: false };
   function makeTrail(width) {
     const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(TRAIL_N * 4 * 3), col = new Float32Array(TRAIL_N * 4 * 4);
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 4 * 3), 3));
+    geo.setAttribute('aT', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 4 * 3), 3));
     const idx = [];
     for (let r = 0; r < 2; r++) for (let i = 0; i < TRAIL_N - 1; i++) {
       const a = (r * TRAIL_N + i) * 2, b = a + 2;
       idx.push(a, b, a + 1, a + 1, b, b + 1);
     }
     geo.setIndex(idx);
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-    mat.userData.outlineParameters = { visible: false };
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(geo, trailMat);
     mesh.frustumCulled = false;
     world.add(mesh);
     return { mesh, pts: [], sep: width * 0.36 };
@@ -800,29 +865,29 @@ export function createRide({
     // pts[0] follows the sled; a new point is left behind every 35 cm (or when it lifts off / lands)
     const prev = T.pts[1];
     if (!T.pts.length || !prev || Math.hypot(T.pts[0].x - prev.x, T.pts[0].z - prev.z) > 0.35 || prev.on !== onGround) {
-      T.pts.unshift({ x: pl.x, z: pl.z, on: onGround });
+      T.pts.unshift({ x: pl.x, z: pl.z, on: onGround, w: 1 });
       if (T.pts.length > TRAIL_N) T.pts.pop();
     }
-    Object.assign(T.pts[0], { x: pl.x, z: pl.z, on: onGround });
-    const pos = T.mesh.geometry.attributes.position.array, col = T.mesh.geometry.attributes.color.array;
+    Object.assign(T.pts[0], { x: pl.x, z: pl.z, on: onGround, w: 1 + Math.min(0.9, Math.abs(pl.vx) * 0.11) });
+    const pos = T.mesh.geometry.attributes.position.array, aT = T.mesh.geometry.attributes.aT.array;
     for (let r = 0; r < 2; r++) {
       for (let i = 0; i < TRAIL_N; i++) {
-        const p = T.pts[Math.min(i, T.pts.length - 1)] || { x: pl.x, z: pl.z, on: false };
+        const p = T.pts[Math.min(i, T.pts.length - 1)] || { x: pl.x, z: pl.z, on: false, w: 1 };
         const q = T.pts[Math.min(i + 1, T.pts.length - 1)] || p;
         let dx = p.x - q.x, dz = p.z - q.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
-        const off = (r ? 1 : -1) * T.sep, w = 0.045;
-        const fade = (i < T.pts.length && p.on ? 1 : 0) * (1 - i / TRAIL_N) * Math.min(1, i / 2);
+        const off = (r ? 1 : -1) * T.sep, w = 0.12 * p.w;
+        const fade = (i < T.pts.length && p.on ? 1 : 0) * Math.min(1, (TRAIL_N - i) / 50) * Math.min(1, i / 2);
         for (let k = 0; k < 2; k++) {
           const side = off + (k ? w : -w);
           const x = p.x - dz * side, z = p.z + dx * side;
-          const v = ((r * TRAIL_N + i) * 2 + k);
-          pos[v * 3] = x; pos[v * 3 + 1] = groundHeight(x, z) + 0.05; pos[v * 3 + 2] = z;
-          col[v * 4] = trailColor.r; col[v * 4 + 1] = trailColor.g; col[v * 4 + 2] = trailColor.b; col[v * 4 + 3] = fade * 0.45;
+          const v = ((r * TRAIL_N + i) * 2 + k) * 3;
+          pos[v] = x; pos[v + 1] = groundHeight(x, z) + 0.05; pos[v + 2] = z;
+          aT[v] = k ? 1 : -1; aT[v + 1] = fade; aT[v + 2] = p.z;
         }
       }
     }
     T.mesh.geometry.attributes.position.needsUpdate = true;
-    T.mesh.geometry.attributes.color.needsUpdate = true;
+    T.mesh.geometry.attributes.aT.needsUpdate = true;
   }
 
   // ---------- players ----------
@@ -879,7 +944,6 @@ export function createRide({
     players.push(makePlayer(riderId, cfg, KEYS.solo, [{ who: riderId, create: cfg.create, seatZ: cfg.seatZ }], c0));
   }
   // The show before the ride starts
-  let introOn = true;
   const intro = createIntro({
     world, slope: SLOPE, ground: groundHeight, players, centerX: c0, act: introAct,
     guests: mode === 'solo' ? [riderId === 'dad' ? { who: 'emmy', model: createEmmy() } : { who: 'dad', model: createDad() }] : [],
@@ -944,6 +1008,14 @@ export function createRide({
     timeLeft = Math.max(0, timeLeft - dt);
     if (d >= nextCheckpoint) {
       timeLeft = legTime(nextCheckpoint);
+      { // a party at the arch!
+        const z = -nextCheckpoint, cx = trackCenter(z);
+        for (const s of [-1, 1]) {
+          confetti(cx + s * HALF_WIDTH, groundHeight(cx + s * HALF_WIDTH, z) + 1.5, z - 5, 60, 9, -s);
+          for (let i = 0; i < 3; i++) sparkle(cx + s * rand(1, 7), groundHeight(cx, z) + rand(5, 9), z - rand(8, 20), 24, [pick(PARTY), 0xffffff], 9, 0.6);
+        }
+        gfx?.shock(0.5, 0.55);
+      }
       onEvent?.('checkpoint', { meters: nextCheckpoint, seconds: timeLeft });
       nextCheckpoint += CHECKPOINT_EVERY;
     } else if (timeLeft <= 0) {
@@ -971,7 +1043,21 @@ export function createRide({
     if (lives === 0) finalDistance = Math.floor(-Math.min(...players.map(p => p.z)));
     shake = 0.5;
     emitSpray(pl, 60, 2.2);
+    powder(pl.x, pl.alt + 0.5, pl.z - 0.4, 26, { spread: 4, up: 4, vz: -pl.speed * 0.4, size: 0.7, life: 1 });
+    sparkle(pl.x, pl.alt + 1, pl.z, 12, [0xffd23f, 0xffffff], 4, 0.45);
+    gfx?.hurt();
     onEvent?.('crash', { by: pl.id, livesLeft: lives });
+  }
+
+  // Touchdown: a ring of powder that rolls outward
+  function landed(pl, hit) {
+    const n = Math.round(8 + hit * 26);
+    for (let i = 0; i < n * many; i++) {
+      const a = (i / (n * many)) * 6.28, f = 1.5 + hit * 4.5;
+      parts.add({ pic: PIC.puff, x: pl.x + Math.sin(a) * 0.4, y: pl.alt + 0.1, z: pl.z + Math.cos(a) * 0.5, vx: Math.sin(a) * f, vz: Math.cos(a) * f - pl.speed * 0.75, vy: rand(0.4, 1.4), size: rand(0.25, 0.45), grow: 2.4, life: rand(0.45, 0.8), color: sprayColor, alpha: 0.9, gravity: 2.5, drag: 2.6, spin: rand(-2, 2) });
+    }
+    emitSpray(pl, 6 + hit * 14, 0.8 + hit * 0.8);
+    if (hit > 0.4) { shake = Math.max(shake, 0.12 * hit); camDrop = Math.max(camDrop, hit * 0.35); }
   }
 
   // Boing! Off the top of an obstacle (press jump at that moment to go even higher)
@@ -1057,6 +1143,30 @@ export function createRide({
     }
   }
 
+  const shaking = [];
+  function shakeTree(t) {
+    t.userData.shook = true;
+    t.userData.shake = 0;
+    t.userData.tilt = [t.rotation.x, t.rotation.z];
+    shaking.push(t);
+    const h = 2.2 * t.scale.y;
+    for (let i = 0; i < 14 * many; i++) {
+      const a = Math.random() * 6.28, k = Math.random(), r = (1 - k) * 0.9 * t.scale.x;
+      parts.add({ pic: Math.random() < 0.35 ? PIC.chunk : PIC.puff, x: t.position.x + Math.sin(a) * r, y: t.position.y + h * (0.35 + k), z: t.position.z + Math.cos(a) * r, vx: rand(-0.5, 0.5), vz: rand(-1.5, 0), vy: rand(-0.4, 0.4), size: rand(0.14, 0.4), grow: 1.6, life: rand(0.7, 1.2), color: 0xffffff, alpha: 0.9, gravity: 4.5, drag: 0.6, spin: rand(-2, 2) });
+    }
+  }
+  function updateShaking(dt) {
+    for (let i = shaking.length - 1; i >= 0; i--) {
+      const t = shaking[i], u = t.userData;
+      u.shake += dt;
+      const k = Math.exp(-u.shake * 3.2) * 0.09;
+      t.rotation.x = u.tilt[0] + Math.sin(u.shake * 19) * k * 0.6;
+      t.rotation.z = u.tilt[1] + Math.sin(u.shake * 16) * k;
+      t.updateMatrix(); t.updateMatrixWorld(true);
+      if (u.shake > 1.6) shaking.splice(i, 1);
+    }
+  }
+
   // One rider (or one sled) moving for one frame
   function stepPlayer(pl, dt, d, bias) {
     const c = pl.cfg, k = pl.controls, m = pl.mods;
@@ -1124,9 +1234,10 @@ export function createRide({
       pl.vy -= G * (pl.ability === 'float' && pl.vy < 0 ? 0.62 : 1) * dt; // floaty sleds sink slowly
       pl.alt += pl.vy * dt;
       if (pl.alt <= gh) {
-        onEvent?.('land', { by: pl.id, hard: Math.min(1, -pl.vy / 12) });
+        const hit = Math.min(1, -pl.vy / 12);
+        onEvent?.('land', { by: pl.id, hard: hit });
         pl.alt = gh; pl.vy = 0; pl.airborne = false; pl.squash = 0.25;
-        emitSpray(pl, 14, 1.2);
+        landed(pl, hit);
         if (pl.jumpQueued > 0) { // jump pressed just before landing: bounce right off again
           pl.vy = THREE.MathUtils.clamp(gvy, 0, 3) + c.jump * m.jump; pl.airborne = true; pl.alt += 0.01; pl.jumpQueued = 0;
           jumps++;
@@ -1175,10 +1286,14 @@ export function createRide({
       if (!cr.warned && cr.near > pl.z - 45 && cr.near < pl.z) { cr.warned = true; onEvent?.('crackAhead', { first: !warnedOnce }); warnedOnce = true; }
     }
 
+    // Trees you race past shiver, and drop their snow
+    for (const t of W.id === 'snow' ? decor : []) {
+      if (t.userData.tree && !t.userData.shook && t.position.z > pl.z && t.position.z < pl.z + 3 && Math.abs(t.position.x - pl.x) < 5.2 && pl.speed > 9) shakeTree(t);
+    }
     // Leaving the track = crashing into the deep snow and trees
     if (Math.abs(pl.x - trackCenter(pl.z)) > HALF_WIDTH + 0.3) crash(pl);
 
-    if (!pl.airborne && Math.random() < dt * 40) emitSpray(pl, 1 + Math.round(pl.speed / 12), 0.6 + Math.abs(pl.vx) * 0.12);
+    if (!pl.airborne) slideSpray(pl, dt);
     topSpeed = Math.max(topSpeed, pl.speed);
   }
 
@@ -1207,11 +1322,12 @@ export function createRide({
   }
 
   // ---------- camera follow (keeps every rider in view) ----------
+  const sunAt = new THREE.Vector3(), sunX = new THREE.Vector3(), sunY = new THREE.Vector3(), sunShow = new THREE.Vector3(18, 40, -36);
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   let camX = players.reduce((a, p) => a + p.x, 0) / players.length;
-  let camAlt = 0, camDip = 0;
+  let camAlt = 0, camDip = 0, camRoll = 0, camDrop = 0;
   function placeCamera(dt, snap = false) {
     const active = players.filter(p => !p.crashed);
     const focus = active.length ? active : players;
@@ -1244,13 +1360,25 @@ export function createRide({
       camera.position.y += (Math.random() - 0.5) * shake;
       shake = Math.max(0, shake - dt * 1.5);
     }
+    camDrop *= Math.exp(-dt * 6);
+    camera.position.y -= camDrop;
     camera.lookAt(camLook);
-    const fov = 60 + Math.min(18, speed * 0.55);
+    const sway = focus.reduce((a, p) => a + (p.crashed ? 0 : p.vx), 0) / focus.length;
+    camRoll += ((introOn ? 0 : -sway * 0.0065) - camRoll) * (snap ? 1 : 1 - Math.exp(-dt * 4));
+    camera.rotateZ(camRoll);
+    const fov = 60 + Math.min(20, speed * 0.6);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); }
     // The sun (and its shadows) follow the riders; mountains stay on the horizon
-    world.localToWorld(tmp.set(cx, alt, cz - 6));
+    world.localToWorld(tmp.set(cx, alt, cz - 17));
+    sunOffset(mood, 55, sunAt);
+    if (introOn) sunAt.lerp(sunShow, 1 - intro.swing); // (in the show it shines on their faces)
+    // (the shadow picture moves in whole pixels, so the edges of shadows don't shimmer)
+    const texel = (SHADOW * 2) / Q.shadow;
+    sunX.crossVectors(camera.up, sunAt).normalize(); sunY.crossVectors(sunAt, sunX).normalize();
+    const px = tmp.dot(sunX), py = tmp.dot(sunY);
+    tmp.addScaledVector(sunX, Math.round(px / texel) * texel - px).addScaledVector(sunY, Math.round(py / texel) * texel - py);
     sun.target.position.copy(tmp);
-    sun.position.copy(tmp).add(new THREE.Vector3(8, 18, introOn ? THREE.MathUtils.lerp(-16, 6, intro.swing) : 6)); // (in the show it shines on their faces)
+    sun.position.copy(tmp).add(sunAt);
     if (introOn) intro.aim(camera, camPos, camLook);
     mountains.position.set(camera.position.x, camera.position.y - VALLEY_DEPTH, camera.position.z);
     valley.position.copy(mountains.position);
@@ -1317,6 +1445,7 @@ export function createRide({
   function update(dt) {
     time += dt;
     surfaceTime.value = time;
+    env.u.uTime.value = time;
 
     // ----- countdown -----
     intro.update(dt);
@@ -1330,6 +1459,7 @@ export function createRide({
     const started = countdown <= 0.6;
     const frontZ = Math.min(...players.map(p => p.z));
     const dist = Math.max(0, -frontZ);
+    setMood(dist);
 
     if (started) {
       // Duo rubber band: the leader is gently held back and the one behind gets a boost
@@ -1387,20 +1517,11 @@ export function createRide({
     for (const cr of cracks) cr.group.userData.animate?.(time);
     updateGifts(dt);
 
-    // Snow spray particles
-    for (let i = 0; i < SPRAY; i++) {
-      if (sprayLife[i] <= 0) continue;
-      sprayLife[i] -= dt;
-      sprayVel[i * 3 + 1] -= 9 * dt;
-      sprayPos[i * 3] += sprayVel[i * 3] * dt;
-      sprayPos[i * 3 + 1] += sprayVel[i * 3 + 1] * dt;
-      sprayPos[i * 3 + 2] += sprayVel[i * 3 + 2] * dt;
-      if (sprayLife[i] <= 0) sprayPos[i * 3 + 1] = -999;
-    }
-    sprayGeo.attributes.position.needsUpdate = true;
+    updateShaking(dt);
+    parts.update(dt);
 
     placeCamera(dt);
-    updateSnowfall(dt);
+    weather.update(dt, camera, time);
     clouds.position.set(camera.position.x, camera.position.y - 60, camera.position.z);
     for (const c of clouds.children) c.rotation.y += dt * 0.01 * c.userData.speed;
     clouds.rotation.y += dt * 0.004;
@@ -1435,6 +1556,7 @@ export function createRide({
 
   const headPos = new THREE.Vector3();
   // First frame: build the world and place the camera
+  setMood(0);
   populate(0, 0);
   updateGround(players[0].x, 0);
   updatePiste(0, 0);
@@ -1458,6 +1580,9 @@ export function createRide({
     get shields() { return players.filter(p => p.shield).length; },
     get onPatch() { return players.some(p => p.onPatch && !p.crashed); },
     get grounded() { return players.some(p => !p.airborne && !p.crashed); },
+    get mood() { return mood; },
+    get speed() { return Math.max(...players.map(p => p.speed)); },
+    get intro() { return introOn; },
     get running() { return countdown <= 0 && !isOver(); },
     get timeLeft() { return timeLeft; },
     sleds: players.map(p => p.sledDef),
@@ -1469,7 +1594,12 @@ export function createRide({
       for (const o of obstacles) if (o.mesh.userData.own) disposeOwn(o.mesh);
       for (const c of cracks) disposeOwn(c.group);
       valley.userData.dispose();
-      for (const pl of players) { pl.trail.mesh.geometry.dispose(); pl.trail.mesh.material.dispose(); }
+      for (const pl of players) { pl.trail.mesh.geometry.dispose(); }
+      trailMat.dispose();
+      parts.dispose(); weather.dispose(); dome.geometry.dispose(); dome.material.dispose(); mountains.userData.dispose?.();
+      clouds.traverse(o => o.geometry?.dispose());
+      for (const F of forest) F.m.dispose();
+      sun.shadow.map?.dispose();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('pointerdown', onSkipClick);

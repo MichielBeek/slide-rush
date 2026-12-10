@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { toon } from './toon.js';
+import { toon, bake } from './toon.js';
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const pick = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -83,120 +83,6 @@ export function buildSled({ length: L, width: W }) {
   g.add(mesh(new THREE.TubeGeometry(ropePath, 30, 0.012, 6, false), rope));
   g.userData.deckTop = 0.245;
   return g;
-}
-
-// ---------------------------------------------------------------------
-//  Trees (several kinds, made once and then copied)
-// ---------------------------------------------------------------------
-function pine(leafColor) {
-  const trunk = new THREE.CylinderGeometry(0.12, 0.16, 0.9, 8).translate(0, 0.15, 0);
-  const leaves = [], caps = [];
-  for (let i = 0; i < 3; i++) {
-    const r = 1.0 - i * 0.25, h = 1.2 - i * 0.2, y = 0.8 + i * 0.6;
-    leaves.push(new THREE.ConeGeometry(r, h, 8).translate(0, y, 0));
-    caps.push(new THREE.ConeGeometry(r * 0.55, h * 0.45, 8).translate(0, y + h * 0.3, 0));
-  }
-  const g = new THREE.Group();
-  g.add(mesh(trunk, M.bark));
-  g.add(mesh(mergeGeometries(leaves), toon(leafColor, { outlineColor: 0x14402a })));
-  g.add(mesh(mergeGeometries(caps), M.snow));
-  return g;
-}
-
-function spruce() {
-  const trunk = new THREE.CylinderGeometry(0.1, 0.14, 1.0, 8).translate(0, 0.2, 0);
-  const leaves = [], caps = [];
-  for (let i = 0; i < 5; i++) {
-    const r = 0.75 - i * 0.13, h = 0.9, y = 0.75 + i * 0.55;
-    leaves.push(new THREE.ConeGeometry(r, h, 7).translate(0, y, 0));
-    caps.push(new THREE.ConeGeometry(r * 0.6, h * 0.35, 7).translate(0, y + h * 0.33, 0));
-  }
-  const g = new THREE.Group();
-  g.add(mesh(trunk, M.bark));
-  g.add(mesh(mergeGeometries(leaves), toon(0x1f6e4c, { outlineColor: 0x0f3324 })));
-  g.add(mesh(mergeGeometries(caps), M.snow));
-  return g;
-}
-
-function bush() {
-  const green = [], white = [];
-  const blobs = [[0, 0.35, 0, 0.5], [0.4, 0.28, 0.1, 0.36], [-0.38, 0.26, -0.05, 0.34], [0.05, 0.3, 0.35, 0.3]];
-  for (const [x, y, z, r] of blobs) {
-    green.push(new THREE.SphereGeometry(r, 12, 9).translate(x, y, z));
-    white.push(new THREE.SphereGeometry(r * 0.82, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.38).translate(x, y + r * 0.2, z));
-  }
-  const g = new THREE.Group();
-  g.add(mesh(mergeGeometries(green), toon(0x3a8f5e, { outlineColor: 0x174a30 })));
-  g.add(mesh(mergeGeometries(white), M.snow));
-  return g;
-}
-
-function birch() {
-  const g = new THREE.Group();
-  const trunkMat = toon(0xf1ede4, { outlineColor: 0x5b564c });
-  g.add(mesh(new THREE.CylinderGeometry(0.09, 0.13, 3.6, 8).translate(0, 1.7, 0), trunkMat));
-  const marks = [];
-  for (let i = 0; i < 9; i++) {
-    marks.push(new THREE.BoxGeometry(0.08, 0.03, 0.02).translate(0, 0.3 + i * 0.36, 0.1).rotateY(i * 1.7));
-  }
-  g.add(mesh(mergeGeometries(marks), toon(0x2a2a2e, { outline: false })));
-  const branches = [];
-  for (let i = 0; i < 5; i++) {
-    const b = new THREE.CylinderGeometry(0.025, 0.04, 1.0, 5).translate(0, 0.5, 0);
-    b.rotateZ(0.8 + Math.random() * 0.3);
-    b.rotateY(i * 1.3);
-    b.translate(0, 1.6 + i * 0.4, 0);
-    branches.push(b);
-  }
-  g.add(mesh(mergeGeometries(branches), trunkMat));
-  // a few golden leaves that survived the winter
-  const leaves = [];
-  for (let i = 0; i < 6; i++) leaves.push(new THREE.SphereGeometry(rand(0.25, 0.4), 8, 6).translate(rand(-0.6, 0.6), rand(2.4, 3.6), rand(-0.6, 0.6)));
-  g.add(mesh(mergeGeometries(leaves), toon(0xf2b84b, { outlineColor: 0x7a4f10 })));
-  return g;
-}
-
-function deadTree() {
-  const g = new THREE.Group();
-  const geos = [new THREE.CylinderGeometry(0.1, 0.18, 2.6, 7).translate(0, 1.3, 0)];
-  for (let i = 0; i < 4; i++) {
-    const b = new THREE.CylinderGeometry(0.03, 0.06, 0.9, 5).translate(0, 0.45, 0);
-    b.rotateZ((i % 2 ? 1 : -1) * (0.7 + Math.random() * 0.3));
-    b.rotateY(i * 0.9);
-    b.translate(0, 1.2 + i * 0.35, 0);
-    geos.push(b);
-  }
-  g.add(mesh(mergeGeometries(geos), toon(0x5e4632)));
-  g.add(mesh(new THREE.SphereGeometry(0.16, 8, 6).scale(1.2, 0.5, 1.2).translate(0, 2.62, 0), M.snow));
-  return g;
-}
-
-let treeProtos = null;
-function treeProtosOnce() {
-  if (!treeProtos) {
-    treeProtos = [
-      { w: 0.22, g: pine(0x2e8a5c) },
-      { w: 0.16, g: pine(0x287a50) },
-      { w: 0.12, g: pine(0x3f9c69) },
-      { w: 0.24, g: spruce() },
-      { w: 0.12, g: bush() },
-      { w: 0.09, g: birch() },
-      { w: 0.05, g: deadTree() },
-    ];
-  }
-  return treeProtos;
-}
-/** A random tree for the scenery beside the track. */
-export function randomTree() {
-  const list = treeProtosOnce();
-  let r = Math.random() * list.reduce((a, t) => a + t.w, 0);
-  for (const t of list) { if ((r -= t.w) < 0) return t.g.clone(); }
-  return list[0].g.clone();
-}
-/** A tree that stands on the track (pine or spruce only, so it's easy to read). */
-export function trackTree() {
-  const list = treeProtosOnce();
-  return pick([list[0], list[1], list[3]]).g.clone();
 }
 
 // ---------------------------------------------------------------------
@@ -451,51 +337,6 @@ export function buildSideFence(opts) {
   return g;
 }
 
-// Big soft mountains on the horizon (not affected by fog, so they stay visible)
-export function buildMountains() {
-  const g = new THREE.Group();
-  const rockA = toon(0x9fb9dc, { outline: false }).clone();
-  const rockB = toon(0x88a6d1, { outline: false }).clone();
-  const snow = toon(0xf2f7ff, { outline: false }).clone();
-  for (const m of [rockA, rockB, snow]) m.fog = false;
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + Math.random() * 0.2;
-    const r = 220 + Math.random() * 80;
-    const h = 55 + Math.random() * 85, w = 50 + Math.random() * 50;
-    const m = new THREE.Mesh(new THREE.ConeGeometry(w, h, 7), i % 2 ? rockA : rockB);
-    m.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
-    m.rotation.y = Math.random() * Math.PI;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(w * 0.42, h * 0.42, 7), snow);
-    cap.position.set(0, h * 0.29 + 0.5, 0);
-    m.add(cap);
-    g.add(m);
-  }
-  return g;
-}
-
-// Fluffy cartoon clouds
-export function buildClouds(count = 14, color = 0xffffff) {
-  const g = new THREE.Group();
-  const mat = toon(color, { outline: false }).clone();
-  mat.fog = false;
-  for (let i = 0; i < count; i++) {
-    const c = new THREE.Group();
-    const n = 4 + Math.floor(Math.random() * 3);
-    for (let k = 0; k < n; k++) {
-      const s = new THREE.Mesh(new THREE.SphereGeometry(rand(6, 11), 12, 10), mat);
-      s.position.set(k * 9 - n * 4.5, rand(-2, 3), rand(-3, 3));
-      s.scale.y = 0.7;
-      c.add(s);
-    }
-    const a = Math.random() * Math.PI * 2, r = rand(150, 240);
-    c.position.set(Math.cos(a) * r, rand(55, 95), Math.sin(a) * r);
-    c.rotation.y = Math.random() * Math.PI;
-    c.userData.speed = rand(0.5, 1.5);
-    g.add(c);
-  }
-  return g;
-}
-
 // ---------------------------------------------------------------------
 //  Distance signs and milestone arches
 // ---------------------------------------------------------------------
@@ -563,6 +404,19 @@ function glassMaterial(color) {
   return m;
 }
 
+// A soft ball of light
+let haloTex = null;
+function halo(color, size) {
+  haloTex ??= makeTexture(64, 64, (c, w) => {
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,0.8)'); g.addColorStop(0.4, 'rgba(255,255,255,0.25)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, w, w);
+  });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.scale.setScalar(size);
+  return s;
+}
+
 export function buildGift() {
   if (!giftProtos.length) {
     const shineMat = toon(0xffffff, { emissive: 0xffffff, outline: false, opacity: 0.75 });
@@ -607,8 +461,10 @@ export function buildGift() {
       star.name = 'twinkle';
       star.scale.set(0.5, 1.4, 0.5);
       g.add(star);
+      // a soft glow around it
+      g.add(halo(0xffa640, 1.9));
       g.userData.kind = 'gift';
-      giftProtos.push(g);
+      giftProtos.push(bake(g));
     }
   }
   return pick(giftProtos).clone();
@@ -642,8 +498,9 @@ export function buildHeart() {
     const star = mesh(new THREE.OctahedronGeometry(0.1), toon(0xfff6b0, { emissive: 0xffe066, outline: false }), 0.45, 0.4, 0.1);
     star.name = 'twinkle';
     g.add(star);
+    g.add(halo(0xff5a86, 2.6));
     g.userData.kind = 'heart';
-    heartProto = g;
+    heartProto = bake(g);
   }
   return heartProto.clone();
 }
