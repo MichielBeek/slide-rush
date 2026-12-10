@@ -245,7 +245,7 @@ const giftBest = load(GIFT_BEST_KEY, {}); // most gifts in one ride, per world a
 
 let mode = 'duo'; // the game always opens in Duo
 let selectedRider = prefs.rider;
-let worldId = 'snow'; // the game always opens with Sneeuwberg
+let worldId = 'snow'; // the game always opens with the snow world
 let frontRider = prefs.front === 'dad' ? 'dad' : 'emmy'; // Together: who sits in front
 let duoTarget = 'dad'; // in Duo: whose sled the picker changes
 const savePrefs = () => save(PREFS_KEY, { world: worldId, mode, rider: selectedRider, front: frontRider });
