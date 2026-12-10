@@ -10,6 +10,7 @@ import { WORLD_LIST, worldById, skyTexture } from './worlds.js';
 import { SLEDS, sledById, ABILITIES, pips, fit } from './sleds.js';
 import { sound } from './sound.js';
 import { createTitle } from './title.js';
+import { countdownHTML } from './countdown.js';
 import { applyPose, createIdler } from './idle.js';
 import { t, list, lang, setLang, applyStatic, worldText, sledText, abilityLabel } from './i18n.js';
 
@@ -370,7 +371,7 @@ const MODES = {
     get title() { return t('soloTitle'); },
     get desc() { return t('soloDesc'); },
     get keys() {
-      const k = `${K('WASD')}<span class="sep">${t('or')}</span>${K(t('arrows'))}<span class="sep">·</span>${K('Space')} ${t('jumpW')}`;
+      const k = `${K('WASD')}<span class="sep">${t('or')}</span>${K(t('arrows'))}<span class="sep">·</span>${K('Space')}/${K('Num 0')} ${t('jumpW')}`;
       return { dad: k, emmy: k };
     },
   },
@@ -754,9 +755,14 @@ function startRide() {
       hintTimer = 0;
     },
     onCountdown: n => {
-      ui.countdown.innerHTML = n == null ? '' : `<span>${n === 'Go!' ? t('go') : n}</span>`;
-      ui.countdown.classList.toggle('go', n === 'Go!');
-      if (n != null) { restartAnim(ui.countdown, 'pop'); sound.play(n === 'Go!' ? 'go' : 'count'); }
+      if (n == null) { // GO! zooms past you
+        const last = ui.countdown.firstElementChild;
+        last?.classList.add('out');
+        setTimeout(() => last?.remove(), 450);
+        return;
+      }
+      ui.countdown.innerHTML = n === 'Go!' ? countdownHTML('go', t('go')) : countdownHTML(n, String(n));
+      sound.play(n === 'Go!' ? 'go' : 'count');
     },
     onEvent: (type, data) => {
       if (type === 'introSound') sound.play(data.name, data.data);
@@ -905,18 +911,12 @@ window.addEventListener('keydown', e => {
 
 // ---------- menu animation ----------
 const tagPoint = new THREE.Vector3();
-const facing = { dad: 0.15, emmy: -0.2 }; // which way they're turned
+const facing = { dad: 0.15, emmy: -0.2 }; // which way they stand
 const clock = new THREE.Clock();
 
 function animateCharacter(ch, id, t, dt) {
   const { body, ponySegments } = ch.userData;
   const phase = id === 'dad' ? 0 : 1.3;
-  // They keep facing the camera while it circles around by itself; not while you drag it
-  if (controls.autoRotate) {
-    const want = Math.atan2(camera.position.x - ch.position.x, camera.position.z - ch.position.z);
-    const diff = Math.atan2(Math.sin(want - facing[id]), Math.cos(want - facing[id])); // the short way round
-    facing[id] += diff * Math.min(1, dt * 4);
-  }
   // Standing still: looking around a little. On top of that: a move every few seconds
   const p = idlers[id].update(dt, {
     headY: Math.sin(t * 0.6 + phase) * 0.12, headZ: Math.sin(t * 0.9 + phase) * 0.03,
@@ -1116,10 +1116,8 @@ resize();
 loop();
 document.fonts?.ready.then(() => { moveIndicator(); fitStartLabel(); });
 
-// The slow camera spin stops while the player is dragging, and goes on a few seconds later
-let spinAgain = 0;
-controls.addEventListener('start', () => { controls.autoRotate = false; clearTimeout(spinAgain); });
-controls.addEventListener('end', () => { clearTimeout(spinAgain); spinAgain = setTimeout(() => { controls.autoRotate = true; }, 4000); });
+// Stop the slow camera spin once the player drags
+controls.addEventListener('start', () => { controls.autoRotate = false; });
 
 // Expose for quick debugging in the browser console.
 // step(n) moves the game n frames forward by hand (handy when the page runs in a hidden tab).

@@ -601,19 +601,44 @@ body[data-world="city"] #patch-warning { background: linear-gradient(180deg, #6f
 body[data-world="moon"] #patch-warning { background: linear-gradient(180deg, #a99bff, #5a43d6); }
 #patch-warning.on { opacity: 1; transform: translate(-50%, 0) rotate(-2deg); animation: shake 0.15s linear infinite; }
 
-#countdown { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; }
-#countdown span {
-  display: grid; place-items: center; width: 14rem; height: 14rem; padding-top: 1.4rem;
-  font: 400 9rem/1 var(--title); color: var(--yellow); text-shadow: var(--outline-text);
-  position: relative;
+#countdown { position: fixed; top: 49%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.cd { position: relative; width: min(34rem, 80vw); aspect-ratio: 10 / 7; }
+.cd > * { position: absolute; }
+.cd-word {
+  inset: 0; width: 100%; height: 100%; overflow: visible; font-family: var(--title); will-change: transform;
+  filter: drop-shadow(0 0.9rem 0.7rem rgba(20, 10, 50, 0.45)); animation: cd-in 0.5s both;
 }
-#countdown span::before, #countdown span::after { content: ""; position: absolute; inset: 0; z-index: -1; clip-path: var(--star); }
-#countdown span::before { background: var(--ink); transform: scale(1.08); }
-#countdown span::after { background: var(--blue); inset: 0.6rem; }
-#countdown.go span { width: 18rem; font-size: 7rem; color: #fff; }
-#countdown.go span::after { background: var(--green); }
-#countdown.pop span { animation: pop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1); }
-@keyframes pop { from { transform: scale(2.2) rotate(-25deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+@keyframes cd-in {
+  0% { transform: scale(3.4) rotate(-14deg); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  36% { transform: scale(0.92, 1.0) rotate(2deg); opacity: 1; }
+  50% { transform: scale(1.16, 0.84) translateY(4%); }
+  72% { transform: scale(0.95, 1.07) translateY(-3%); }
+  100% { transform: none; }
+}
+.cd-sweep { transform: translateX(-340px) skewX(-18deg); animation: cd-sweep 0.5s ease-in-out 0.32s both; }
+@keyframes cd-sweep { to { transform: translateX(340px) skewX(-18deg); } }
+.cd-spark { transform: scale(0); animation: cd-spark 0.5s ease-out both; }
+@keyframes cd-spark { 45% { transform: scale(1) rotate(30deg); } 100% { transform: scale(0) rotate(80deg); } }
+.cd-glow { inset: -25%; background: radial-gradient(closest-side, #fff 8%, var(--mid) 30%, transparent 75%); opacity: 0.75; animation: cd-glow 0.95s ease-out both; }
+@keyframes cd-glow { 0%, 12% { transform: scale(0.2); opacity: 0; } 24% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(0.95); opacity: 0.4; } }
+.cd-rays {
+  left: 50%; top: 50%; width: 46rem; height: 46rem; margin: -23rem;
+  background: repeating-conic-gradient(var(--hi) 0 7deg, transparent 7deg 13deg, var(--mid) 13deg 16deg, transparent 16deg 30deg);
+  -webkit-mask: radial-gradient(closest-side, #000 25%, transparent 88%); mask: radial-gradient(closest-side, #000 25%, transparent 88%);
+  animation: cd-rays 1s ease-out both;
+}
+@keyframes cd-rays { 0%, 14% { transform: scale(0.2) rotate(-30deg); opacity: 0; } 28% { opacity: 0.85; } 100% { transform: scale(1) rotate(25deg); opacity: 0.35; } }
+.cd-ring { left: 50%; top: 50%; width: 20rem; height: 20rem; margin: -10rem; border-radius: 50%; border: 1.2rem solid #fff; box-shadow: 0 0 2rem var(--mid), inset 0 0 1.5rem var(--mid); animation: cd-ring 0.6s cubic-bezier(0.1, 0.6, 0.4, 1) 0.17s both; }
+.cd-ring.late { border-width: 0.5rem; border-color: var(--hi); animation-delay: 0.27s; }
+@keyframes cd-ring { from { transform: scale(0.3); opacity: 1; } to { transform: scale(2.1); opacity: 0; border-width: 0; } }
+.cd-gem {
+  left: 50%; top: 50%; width: 1.5rem; height: 1.9rem; margin: -0.95rem -0.75rem; clip-path: polygon(50% 0, 100% 36%, 50% 100%, 0 36%);
+  background: linear-gradient(115deg, #fff 0 22%, var(--c) 23% 55%, color-mix(in srgb, var(--c), #1b1238 35%) 56%);
+  animation: cd-gem 0.85s cubic-bezier(0.1, 0.7, 0.4, 1) 0.17s both;
+}
+@keyframes cd-gem { 0% { transform: scale(0); opacity: 1; } 65% { opacity: 1; } 100% { transform: translate(var(--x), calc(var(--y) + 2rem)) rotate(var(--r)) scale(var(--s)); opacity: 0; } }
+.cd.out { animation: cd-out 0.42s ease-in both; }
+@keyframes cd-out { 25% { transform: scale(0.9); opacity: 1; } 100% { transform: scale(2.6); opacity: 0; } }
 
 #ride-hint {
   position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%);
