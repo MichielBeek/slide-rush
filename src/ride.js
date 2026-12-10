@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
-import { buildClouds, buildDistanceSign, buildMilestoneArch, buildGift } from './props.js';
+import { buildClouds, buildDistanceSign, buildGift } from './props.js';
+import { buildArch } from './arches.js';
 import { worldById, skyTexture, makeMover } from './worlds.js';
 import { sledById } from './sleds.js';
 import { buildCrack, buildWarningFlag } from './cracks.js';
@@ -409,7 +410,7 @@ export function createRide({
   function spawnSign(m) {
     const z = -m, cx = trackCenter(z), yaw = trackYaw(z);
     if (isMilestone(m)) {
-      const arch = buildMilestoneArch(m, HALF_WIDTH * 2 + 1.6);
+      const arch = buildArch(W.id, m, HALF_WIDTH * 2 + 2.6);
       arch.userData.own = true;
       arch.rotation.y = yaw;
       addDecor(arch, cx, z, 0.1);

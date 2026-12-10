@@ -544,42 +544,6 @@ export function buildDistanceSign(meters) {
   return g;
 }
 
-const ARCH_COLORS = ['#2f6bff', '#7a4dff', '#ff4fa3', '#12c27e', '#ff9f1c'];
-export function buildMilestoneArch(meters, width) {
-  const g = new THREE.Group();
-  const color = ARCH_COLORS[Math.floor(meters / 50) % ARCH_COLORS.length];
-  const poleMat = toon(new THREE.Color(color).getHex());
-  const stripe = toon(0xffffff, { outline: false });
-  for (const s of [-1, 1]) {
-    const x = s * width / 2;
-    g.add(mesh(new THREE.CylinderGeometry(0.16, 0.2, 5, 12), poleMat, x, 2.5, 0));
-    for (let y = 0.6; y < 5; y += 1.0) g.add(mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.25, 12), stripe, x, y, 0));
-    g.add(mesh(new THREE.SphereGeometry(0.3, 16, 12), toon(0xffd25a, { emissive: 0x6a4a00 }), x, 5.15, 0));
-  }
-  const bw = width * 0.62;
-  g.add(mesh(new RoundedBoxGeometry(width + 0.4, 0.22, 0.3, 2, 0.08), poleMat, 0, 4.85, 0));
-  const tex = labelTexture(`${meters} m`, { bg: color, w: 1024, h: 220, font: 150 });
-  const board = mesh(new RoundedBoxGeometry(bw + 0.2, 1.35, 0.14, 3, 0.1), toon(0xffffff, { outlineColor: 0x0c1733 }), 0, 4.0, 0);
-  g.add(board);
-  const face = new THREE.MeshBasicMaterial({ map: tex });
-  face.userData.outlineParameters = { visible: false };
-  face.userData.own = true;
-  for (const s of [1, -1]) {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(bw, 1.2), face);
-    p.position.set(0, 4.0, s * 0.075);
-    p.rotation.y = s > 0 ? 0 : Math.PI;
-    g.add(p);
-  }
-  // little flags along the top
-  for (let i = 0; i < 9; i++) {
-    const x = -width / 2 + (i + 0.5) * (width / 9);
-    const f = mesh(new THREE.ConeGeometry(0.18, 0.4, 3), toon(new THREE.Color(ARCH_COLORS[i % ARCH_COLORS.length]).getHex(), { outline: false }), x, 4.55, 0.1);
-    f.rotation.z = Math.PI;
-    g.add(f);
-  }
-  return g;
-}
-
 // ---------------------------------------------------------------------
 //  Gifts to collect
 // ---------------------------------------------------------------------
