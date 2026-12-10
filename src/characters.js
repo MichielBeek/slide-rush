@@ -15,6 +15,50 @@ function part(geometry, material, { pos = [0, 0, 0], rot = [0, 0, 0], scale = [1
   return m;
 }
 
+// How far forward a ball (stretched by rx, ry, rz; middle at height cy, depth cz) comes at the spot x, y
+const ballZ = (x, y, rx, ry, rz, cy = 0, cz = 0) => cz + rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - ((y - cy) / ry) ** 2));
+
+// A mouth that lies on the round face and can move. w, h = half its width, its height; curl = how far the corners turn up.
+// inside: the things in the mouth, as { geo, color, w, h, dy (below the lip), tooth }.
+// pose(open, wide, round): 1, 1, 0 is the normal smile. open 0 = shut, 1.6 = shouting; wide = narrower or wider; round 1 = an "O".
+function movingMouth({ faceZ, y: lip, w, h, curl, color, inside }) {
+  const group = new THREE.Group();
+  const pieces = [{ geo: new THREE.RingGeometry(0.001, 1, 40, 8, Math.PI, Math.PI), color, lift: 0.003 }, ...inside.map((p, i) => ({ ...p, lift: 0.005 + i * 0.001 }))];
+  for (const p of pieces) {
+    p.base = p.geo.attributes.position.array.slice(); // the shape at rest, to start from every time
+    p.mesh = part(p.geo, toon(p.color, { outline: false }));
+    p.mesh.frustumCulled = false;
+    group.add(p.mesh);
+  }
+  let now = '';
+  function pose(open = 1, wide = 1, round = 0) {
+    const key = `${open.toFixed(3)}|${wide.toFixed(3)}|${round.toFixed(3)}`;
+    if (key === now) return; // nothing changed
+    now = key;
+    const W = w * wide, H = Math.max(0.004, h * open), arch = H * 0.7 * round; // arch: how far the upper lip bulges up
+    for (const p of pieces) {
+      const at = p.geo.attributes.position;
+      const tooth = p.tooth ? Math.min(1, open * 1.3) * (1 - round) : Math.min(1, open * 1.2);
+      p.mesh.visible = !p.w || tooth > 0.3;
+      for (let i = 0; i < at.count; i++) {
+        const bx = p.base[i * 3], by = p.base[i * 3 + 1];
+        let x, y;
+        if (p.w) { x = bx * p.w * wide; y = p.dy * tooth + by * p.h * tooth; y += p.tooth ? arch * 0.75 : -(H - h) * 0.8; } // the tongue goes down with the lower lip
+        else {
+          const edge = Math.sqrt(Math.max(0, 1 - bx * bx)), down = edge > 0.001 ? Math.min(1, -by / edge) : 0; // 0 = upper lip, 1 = lower lip
+          x = bx * W; y = edge * (arch * (1 - down) - H * down);
+        }
+        y += lip + curl * (1 - round) * (x / w) ** 2;
+        at.setXYZ(i, x, y, faceZ(x, y) + p.lift);
+      }
+      at.needsUpdate = true;
+      p.geo.computeVertexNormals();
+    }
+  }
+  pose();
+  return { group, pose };
+}
+
 const sphere = (r, w = 32, h = 22) => new THREE.SphereGeometry(r, w, h);
 const roundBox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 4, r);
 
@@ -252,26 +296,15 @@ export function createDad() {
   }
   head.add(part(sphere(0.036), skin, { pos: [0, 0.0, 0.172], scale: [0.95, 1, 0.9] })); // nose
 
-  // A big wide smile with teeth, bent so it lies on the round face
-  const mouth = new THREE.Group();
-  const faceZ = (x, y) => { // how far forward the head or jaw comes at this spot
-    const ball = (rx, ry, rz, cy, cz) => cz + rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - ((y - cy) / ry) ** 2));
-    return Math.max(ball(0.1615, 0.1836, 0.17, 0, 0), ball(0.1365, 0.104, 0.13, -0.07, 0.02));
-  };
-  const onFace = (geo, sx, sy, dy, lift) => {
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i) * sx, y = -0.074 + dy + p.getY(i) * sy + 0.016 * (x / 0.088) ** 2; // the corners curl up
-      p.setXYZ(i, x, y, faceZ(x, y) + lift);
-    }
-    geo.computeVertexNormals();
-    return geo;
-  };
-  mouth.add(part(onFace(new THREE.RingGeometry(0.001, 1, 40, 8, Math.PI, Math.PI), 0.088, 0.048, 0, 0.003), toon(0x5a1e22, { outline: false })));
-  mouth.add(part(onFace(new THREE.PlaneGeometry(1, 1, 24, 2), 0.15, 0.015, -0.0095, 0.005), toon(0xffffff, { outline: false })));
-  head.add(mouth);
+  // A big wide smile with teeth
+  const mouth = movingMouth({
+    faceZ: (x, y) => Math.max(ballZ(x, y, 0.1615, 0.1836, 0.17), ballZ(x, y, 0.1365, 0.104, 0.13, -0.07, 0.02)), // the head or the jaw
+    y: -0.074, w: 0.088, h: 0.048, curl: 0.016, color: 0x5a1e22,
+    inside: [{ geo: new THREE.PlaneGeometry(1, 1, 24, 2), color: 0xffffff, w: 0.15, h: 0.015, dy: -0.0095, tooth: true }],
+  });
+  head.add(mouth.group);
 
-  root.userData = { body, head, armL, armR, ...dadLegs, eyes, hipY: 0.9, legRadius: 0.114, height: 1.9, headTop: 1.97 };
+  root.userData = { body, head, armL, armR, ...dadLegs, eyes, mouth, hipY: 0.9, legRadius: 0.114, height: 1.9, headTop: 1.97 };
   return root;
 }
 
@@ -359,12 +392,12 @@ export function createEmmy() {
   head.add(part(sphere(0.016), skin, { pos: [0, -0.035, 0.166] })); // button nose
 
   // Happy open smile with a little tongue
-  const mouth = new THREE.Group();
-  mouth.position.set(0, -0.072, 0.156);
-  mouth.rotation.x = -0.32;
-  mouth.add(part(new THREE.CircleGeometry(0.03, 24, Math.PI, Math.PI), toon(0x7a2232, { outline: false })));
-  mouth.add(part(new THREE.CircleGeometry(0.016, 16, Math.PI, Math.PI), toon(0xff7f9a, { outline: false }), { pos: [0, -0.012, 0.001], scale: [1.1, 0.8, 1] }));
-  head.add(mouth);
+  const mouth = movingMouth({
+    faceZ: (x, y) => ballZ(x, y, 0.1734, 0.1649, 0.1632),
+    y: -0.072, w: 0.03, h: 0.03, curl: 0, color: 0x7a2232,
+    inside: [{ geo: new THREE.CircleGeometry(1, 16, Math.PI, Math.PI), color: 0xff7f9a, w: 0.0176, h: 0.0128, dy: -0.012 }],
+  });
+  head.add(mouth.group);
 
   // Hair: cap on top, the back of the head, and a soft side-swept fringe
   head.add(part(new THREE.SphereGeometry(0.18, 40, 18, 0, Math.PI * 2, 0, Math.PI * 0.37), hair, { scale: [1.01, 0.98, 0.97] }));
@@ -395,6 +428,6 @@ export function createEmmy() {
     parent = next;
   }
 
-  root.userData = { body, head, armL, armR, ...emmyLegs, eyes, ponySegments, hipY: 0.45, legRadius: 0.06, height: 1.2, headTop: 1.2 };
+  root.userData = { body, head, armL, armR, ...emmyLegs, eyes, ponySegments, mouth, hipY: 0.45, legRadius: 0.06, height: 1.2, headTop: 1.2 };
   return root;
 }
