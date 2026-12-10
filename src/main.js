@@ -1032,7 +1032,7 @@ function updateHud(dt) {
 // In the menu: only the podium is sharp
 function menuDof() {
   const d = camera.position.distanceTo(controls.target);
-  return { near: d - 1.6, nearLen: d * 0.35, far: d + 2, farLen: 12, size: 0.013 };
+  return { near: d - 1.6, nearLen: d * 0.35, far: d + 2, farLen: 12, farMax: 0.5, size: 0.013 };
 }
 // On the track: everything you have to steer around stays sharp, the mountains are soft
 const RIDE_DOF = { near: 4, nearLen: 2.8, far: 48, farLen: 110, size: 0.0075 };
@@ -1040,7 +1040,7 @@ const RIDE_DOF = { near: 4, nearLen: 2.8, far: 48, farLen: 110, size: 0.0075 };
 function drawRide(dt) {
   const over = !ui.gameover.hidden;
   const speed = paused || over || ride.intro ? 0 : Math.max(0, Math.min(1, (ride.speed - 13) / 17));
-  gfx.render(ride.scene, ride.camera, { dt, speed, dof: ride.intro ? { near: 2, nearLen: 1.5, far: 10, farLen: 25, size: 0.011 } : RIDE_DOF, blur: over ? 0.55 : paused ? 0.4 : 0 });
+  gfx.render(ride.scene, ride.camera, { dt, speed, dof: ride.intro ? { near: 2, nearLen: 1.5, far: 8, farLen: 20, farMax: 0.5, size: 0.013 } : RIDE_DOF, blur: over ? 0.55 : paused ? 0.4 : 0 });
 }
 
 // If the computer can't keep up, take the graphics down a step (unless you chose a setting yourself)
@@ -1076,7 +1076,7 @@ function loop(now = 0) {
 
   if (title) {
     title.update(dt);
-    if (title) gfx.render(title.scene, title.camera, { dt, speed: title.rush });
+    if (title) gfx.render(title.scene, title.camera, { dt, speed: title.rush, dof: { near: title.focus - 2, nearLen: title.focus * 0.35, far: title.focus + 3, farLen: 14, farMax: 0.45, size: 0.013 } });
     requestAnimationFrame(loop);
     return;
   }

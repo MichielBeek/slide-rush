@@ -182,6 +182,7 @@ export function createTitle({ onSound, onSlam, onEnd }) {
     parts.update(dt);
   }
 
+  let focus = 5;
   function moveCamera(t, idle) {
     const o = follow(actors[0], t), o2 = follow(actors[1], t), z = (o.z + o2.z) / 2, y = (o.y + o2.y) / 2;
     let fov = 45, roll = 0;
@@ -204,6 +205,7 @@ export function createTitle({ onSound, onSlam, onEnd }) {
       w.set(0, lerp(y + 0.8, 1.95, e), lerp(z, 17.6, e));
       fov = 48;
     }
+    focus = v.distanceTo(q.set(0, y + 0.8, t > LAND + 0.2 ? 17.6 : z));
     camera.position.copy(hill.localToWorld(q.copy(v)));
     camera.lookAt(hill.localToWorld(q.copy(w)));
     camera.rotateZ(roll);
@@ -226,6 +228,7 @@ export function createTitle({ onSound, onSlam, onEnd }) {
 
   return {
     scene, camera, light,
+    get focus() { return focus; }, // how far away Papa and Emmy are: there the picture is sharp
     get rush() { return t > 0.2 && t < TAKEOFF ? 0.9 : t > TAKEOFF && t < LAND ? 0.25 : 0; }, // how fast the edges streak past
     get time() { return t; },
     get playing() { return playing; },

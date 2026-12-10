@@ -61,9 +61,9 @@ void main() {
 }`;
 // Blur for things out of focus. Done at half size: you can't see the difference, and it's much less work.
 const DOF_FRAG = `
-uniform sampler2D tScene, tDepth; uniform float uAspect, uNear, uFar, uNearAt, uNearLen, uFarAt, uFarLen, uDofSize, uBlurAll;
+uniform sampler2D tScene, tDepth; uniform float uAspect, uNear, uFar, uNearAt, uNearLen, uFarAt, uFarLen, uFarMax, uDofSize, uBlurAll;
 float lin(vec2 uv) { float z = texture2D(tDepth, uv).r; return uNear * uFar / (uFar - z * (uFar - uNear)); }
-float coc(float z) { return max(uBlurAll, max(clamp((uNearAt - z) / uNearLen, 0.0, 1.0), clamp((z - uFarAt) / uFarLen, 0.0, 1.0))); }
+float coc(float z) { return max(uBlurAll, max(clamp((uNearAt - z) / uNearLen, 0.0, 1.0), uFarMax * clamp((z - uFarAt) / uFarLen, 0.0, 1.0))); }
 void main() {
   float z0 = lin(vUv), c0 = coc(z0);
   vec3 back = texture2D(tScene, vUv).rgb * 0.3, front = vec3(0.0);
@@ -74,7 +74,7 @@ void main() {
     float z = lin(o), c = coc(z);
     vec3 s = min(texture2D(tScene, o).rgb, vec3(3.0));
     // things out of focus in front smear over everything behind them
-    if (z < z0 * 0.8) { float w = smoothstep(k - 0.2, k + 0.05, c) * step(0.05, c); front += s * w; wf += w; }
+    if (z < z0 * 0.8 && (z < uFarAt || uFarMax > 0.99)) { float w = smoothstep(k - 0.2, k + 0.05, c) * step(0.05, c); front += s * w; wf += w; }
     else { float w = smoothstep(k - 0.2, k + 0.05, min(c, c0)) * step(0.02, c0); back += s * w; wb += w; }
   }
   float f = clamp(wf / 26.0 * 1.6, 0.0, 1.0);
@@ -102,12 +102,12 @@ const FINAL_FRAG = `
 uniform sampler2D tScene, tDepth, tDof, tBloom, tRays;
 uniform mat4 uInv, uCam;
 uniform vec2 uPx, uSun, uShockAt;
-uniform float uAspect, uNear, uFar, uTime, uSpeed, uBloomAmt, uRaysAmt, uFlare, uScatter, uShock, uNearAt, uNearLen, uFarAt, uFarLen, uDofSize, uBlurAll, uHurt;
+uniform float uAspect, uNear, uFar, uTime, uSpeed, uBloomAmt, uRaysAmt, uFlare, uScatter, uShock, uNearAt, uNearLen, uFarAt, uFarLen, uFarMax, uDofSize, uBlurAll, uHurt;
 uniform float uExpo, uSat, uContrast, uVig, uFade;
 uniform vec3 uDark, uLight, uSunCol, uDiscDir;
 float rnd(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float lin(vec2 uv) { float z = texture2D(tDepth, uv).r; return uNear * uFar / (uFar - z * (uFar - uNear)); }
-float coc(float z) { return max(uBlurAll, max(clamp((uNearAt - z) / uNearLen, 0.0, 1.0), clamp((z - uFarAt) / uFarLen, 0.0, 1.0))); }
+float coc(float z) { return max(uBlurAll, max(clamp((uNearAt - z) / uNearLen, 0.0, 1.0), uFarMax * clamp((z - uFarAt) / uFarLen, 0.0, 1.0))); }
 vec3 flare(vec2 uv) {
   vec2 c = (uv - 0.5) * vec2(uAspect, 1.0), s = (uSun - 0.5) * vec2(uAspect, 1.0);
   vec3 f = vec3(0.0);
@@ -189,7 +189,7 @@ export function createPipeline(renderer) {
     tScene: v(null), tDepth: v(null), tDof: v(null), tBloom: v(null), tRays: v(null), uInv: v(null), uCam: v(null),
     uPx: v(new THREE.Vector2()), uSun: v(new THREE.Vector2(0.5, 0.5)), uShockAt: v(new THREE.Vector2(0.5, 0.5)),
     uAspect: v(1), uNear: v(0.1), uFar: v(100), uTime: env.u.uTime, uSpeed: v(0), uBloomAmt: v(0.5), uRaysAmt: v(0), uFlare: v(0), uScatter: v(0),
-    uShock: v(0), uNearAt: v(0), uNearLen: v(1), uFarAt: v(1e4), uFarLen: v(1), uDofSize: v(0), uBlurAll: v(0), uHurt: v(0),
+    uShock: v(0), uNearAt: v(0), uNearLen: v(1), uFarAt: v(1e4), uFarLen: v(1), uFarMax: v(1), uDofSize: v(0), uBlurAll: v(0), uHurt: v(0),
     uExpo: v(1), uSat: v(1), uContrast: v(1), uVig: v(0.3), uFade: v(0),
     uDark: v(new THREE.Color(1, 1, 1)), uLight: v(new THREE.Color(1, 1, 1)), uSunCol: env.u.uSunCol, uDiscDir: env.u.uDiscDir,
   };
@@ -232,7 +232,7 @@ export function createPipeline(renderer) {
     hurt() { live.hurt = 1; },
     /**
      * @param o.speed   0..1: how strongly the edges streak past
-     * @param o.dof     depth of field: { near, nearLen, far, farLen, size }: sharp between `near` and `far` meters,
+     * @param o.dof     depth of field: { near, nearLen, far, farLen, farMax, size }: sharp between `near` and `far` meters,
      *                  and beyond that blurrier and blurrier (fully after nearLen / farLen meters)
      * @param o.blur    0..1: blur everything (behind a menu)
      */
@@ -287,7 +287,7 @@ export function createPipeline(renderer) {
       const all = Q.blur && live.blur > 0.02 ? live.blur : 0, D = Q.blur ? dof : null;
       F.uBlurAll.value = all;
       F.uDofSize.value = Math.max(D?.size ?? 0, all * 0.011);
-      F.uNearAt.value = D?.near ?? 0; F.uNearLen.value = D?.nearLen ?? 1; F.uFarAt.value = D?.far ?? 1e5; F.uFarLen.value = D?.farLen ?? 1;
+      F.uNearAt.value = D?.near ?? 0; F.uNearLen.value = D?.nearLen ?? 1; F.uFarAt.value = D?.far ?? 1e5; F.uFarLen.value = D?.farLen ?? 1; F.uFarMax.value = D?.farMax ?? 1;
       F.uShock.value = live.shock; F.uHurt.value = live.hurt;
       F.uExpo.value = m.expo; F.uSat.value = m.sat; F.uContrast.value = m.contrast; F.uVig.value = m.vig; F.uScatter.value = m.scatter;
       F.uDark.value.copy(m.dark); F.uLight.value.copy(m.light);
