@@ -717,13 +717,14 @@ body[data-world="moon"] #patch-warning { background: linear-gradient(180deg, #a9
 @keyframes rise { from { transform: translateY(3rem) scale(0.85) rotate(4deg); opacity: 0; } }
 #gameover h2 { margin-top: 0.3rem; font: 400 3.4rem/1 var(--title); color: var(--red); text-shadow: var(--outline-text); }
 #gameover h2.good { color: var(--yellow); }
-.result-row { display: flex; justify-content: center; align-items: center; gap: 1.6rem; margin-top: 0.4rem; flex-wrap: wrap; }
+.result-row { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: 0.4rem; flex-wrap: wrap; }
 .result { display: flex; justify-content: center; align-items: baseline; gap: 0.4rem; }
 /* the same big gift counter as in the game, a bit smaller */
 .go-gift { font-size: 0.78em; animation: rise 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) 0.25s backwards; }
 .go-gift .gift-icon { font-size: 3.9rem; }
 .go-gift b { font-size: 4.7rem; }
-.result b { font: 400 6rem/1 var(--title); color: #fff; text-shadow: var(--outline-text); font-variant-numeric: tabular-nums; }
+.result b, .go-gift b { flex: none; text-align: center; white-space: nowrap; }
+.result b { font: 400 5.2rem/1 var(--title); color: #fff; text-shadow: var(--outline-text); font-variant-numeric: tabular-nums; }
 .result i { font: 400 2rem var(--title); font-style: normal; color: var(--ink-soft); }
 /* the two record tiles, in the same style as the tiles below them */
 .go-records { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 1rem; }

@@ -705,6 +705,11 @@ function confetti(n = 120) {
 // [distance, class, tier, mark on the coin]; the names come from i18n.js
 const MEDALS = [[1200, 'diamond', 4, '♦'], [600, 'gold', 3, '1'], [300, 'silver', 2, '2'], [100, 'bronze', 1, '3']];
 function countUp(el, to, ms = 900) {
+  // Make room for the final number first, so nothing around it moves while counting
+  el.style.width = '';
+  el.textContent = to;
+  el.style.width = `${el.offsetWidth}px`;
+  el.textContent = 0;
   const t0 = performance.now();
   const step = now => {
     const t = Math.min(1, (now - t0) / ms);
@@ -825,14 +830,14 @@ function startRide() {
       recTile('go-rec-gifts', isGiftRecord, 'recGifts', 'giftRecord');
       $('go-gift-best').textContent = giftBest[gKey] || 0;
       ui.goWhere.textContent = `${worldText(W, 'name')} · ${[...new Set(ride.sleds.map(s => sledText(s, 'name')))].join(' & ')}`;
-      countUp(ui.goDist, distance);
       ui.goBest.textContent = best[key] || 0;
       ui.goSpeed.textContent = topSpeed;
       ui.goJumps.textContent = jumps;
-      countUp(ui.goGifts, gifts, 700);
       $('go-gift-chip').classList.toggle('record', isGiftRecord);
       ui.goLevel.textContent = level;
       ui.gameover.hidden = false;
+      countUp(ui.goDist, distance); // only now: hidden things have no size
+      countUp(ui.goGifts, gifts, 700);
       if (isRecord || medal) confetti(isRecord ? 140 : 60);
     },
   });
