@@ -243,7 +243,7 @@ const prefs = load(PREFS_KEY, { world: 'snow', mode: 'solo', rider: 'dad', front
 let wallet = Number(localStorage.getItem(WALLET_KEY) || 0);
 const giftBest = load(GIFT_BEST_KEY, {}); // most gifts in one ride, per world and rider
 
-let mode = prefs.mode;
+let mode = 'duo'; // the game always opens in Duo
 let selectedRider = prefs.rider;
 let worldId = 'snow'; // the game always opens with Sneeuwberg
 let frontRider = prefs.front === 'dad' ? 'dad' : 'emmy'; // Together: who sits in front
