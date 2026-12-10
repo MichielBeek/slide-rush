@@ -643,7 +643,7 @@ const ui = {
   levelBadge: document.querySelector('.level-badge'), shield: $('shield-chip'), patch: $('patch-warning'), flash: $('flash'),
   countdown: $('countdown'), pause: $('pause'), hint: $('ride-hint'), timer: $('timer'), timerNum: $('timer-num'),
   gameover: $('gameover'), goDist: $('go-dist'), goBest: $('go-best'), goSpeed: $('go-speed'), goJumps: $('go-jumps'),
-  goGifts: $('go-gifts'), goLevel: $('go-level'), goTitle: $('go-title'), goWhere: $('go-where'), medal: $('medal'), medalLabel: $('medal-label'),
+  goGifts: $('go-gifts'), goLevel: $('go-level'), goTitle: $('go-title'), medal: $('medal'), medalLabel: $('medal-label'),
 };
 let ride = null;
 let paused = false;
@@ -866,7 +866,7 @@ function startRide() {
       recTile('go-rec-dist', isRecord, 'recDist', 'newRecord');
       recTile('go-rec-gifts', isGiftRecord, 'recGifts', 'giftRecord');
       $('go-gift-best').textContent = giftBest[gKey] || 0;
-      ui.goWhere.textContent = `${worldText(W, 'name')} · ${[...new Set(ride.sleds.map(s => sledText(s, 'name')))].join(' & ')}`;
+      $('go-world').textContent = W.emoji;
       ui.goBest.textContent = best[key] || 0;
       ui.goSpeed.textContent = topSpeed;
       ui.goJumps.textContent = jumps;
