@@ -111,12 +111,12 @@ function buildCarpet({ length: L, width: W }) {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const base = Float32Array.from(pos.array);
+  const waveY = (x, z, t) => { // how high the rug is at one spot; the fringe and tassels use this too
+    const curl = z < -cl * 0.36 ? (-cl * 0.36 - z) * 0.55 : 0; // the front curls up
+    return 0.028 * Math.sin(z * 5 - t * 6 + x * 2) + curl * curl * 2.2 + 0.012 * Math.sin(x * 9 + t * 4);
+  };
   const shapeIt = t => {
-    for (let i = 0; i < pos.count; i++) {
-      const x = base[i * 3], z = base[i * 3 + 2];
-      const curl = z < -cl * 0.36 ? (-cl * 0.36 - z) * 0.55 : 0; // the front curls up
-      pos.setY(i, 0.028 * Math.sin(z * 5 - t * 6 + x * 2) + curl * curl * 2.2 + 0.012 * Math.sin(x * 9 + t * 4));
-    }
+    for (let i = 0; i < pos.count; i++) pos.setY(i, waveY(base[i * 3], base[i * 3 + 2], t));
     pos.needsUpdate = true;
     geo.computeVertexNormals();
   };
@@ -127,21 +127,40 @@ function buildCarpet({ length: L, width: W }) {
   // cream fringe on both short ends, and fat golden tassels on the corners
   const fringe = toon(0xf7e8c4, { outline: false });
   const gold = toon(0xf2c14e, { outlineColor: 0x6b4a00 });
+  const threads = [], tassels = [];
   for (const end of [-1, 1]) {
     for (let i = 0; i <= 16; i++) {
       const x = -cw / 2 + (i / 16) * cw;
-      const f = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.09, 4), fringe, x, end > 0 ? 0.12 : 0.2, end * (cl / 2 + 0.04));
-      f.rotation.x = Math.PI / 2;
+      const f = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.09, 4), fringe);
       g.add(f);
+      threads.push({ f, x, end });
     }
   }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const y = sz < 0 ? 0.24 : 0.12;
-    g.add(mesh(new THREE.SphereGeometry(0.035, 10, 8), gold, sx * cw / 2, y, sz * cl / 2));
-    g.add(mesh(new THREE.ConeGeometry(0.035, 0.12, 8), gold, sx * cw / 2, y - 0.07, sz * cl / 2));
+    const tassel = new THREE.Group(); // hangs from its corner, so it can swing
+    tassel.add(mesh(new THREE.SphereGeometry(0.035, 10, 8), gold));
+    tassel.add(mesh(new THREE.ConeGeometry(0.035, 0.12, 8), gold, 0, -0.07, 0));
+    g.add(tassel);
+    tassels.push({ tassel, x: sx * cw / 2, z: sz * cl / 2 });
   }
+  // Keep the ends attached to the waving rug
+  const moveEnds = t => {
+    for (const { f, x, end } of threads) {
+      const z = end * cl / 2, y = waveY(x, z, t);
+      const slope = (y - waveY(x, z - end * 0.04, t)) / 0.04; // the threads continue in the rug's direction
+      const len = Math.hypot(1, slope);
+      f.position.set(x, 0.12 + y + 0.04 * slope / len, z + end * 0.04 / len);
+      f.rotation.x = Math.atan2(end, slope);
+    }
+    for (const { tassel, x, z } of tassels) {
+      tassel.position.set(x, 0.12 + waveY(x, z, t), z);
+      const late = t * 6 - 0.9; // the swing comes a moment after the wave
+      tassel.rotation.set(0.3 * Math.sin(z * 5 - late + x * 2), 0, 0.18 * Math.sin(x * 9 + t * 4 - 0.9));
+    }
+  };
+  moveEnds(0);
   g.userData.deckTop = 0.15;
-  g.userData.animate = t => shapeIt(t);
+  g.userData.animate = t => { shapeIt(t); moveEnds(t); };
   return g;
 }
 
