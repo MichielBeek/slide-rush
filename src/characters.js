@@ -116,7 +116,7 @@ function makeLegPivots(body, meshes, hipY, legX) {
 }
 
 // Short stubble hairs on the front half of a ball. top = how high up it grows (0 = bottom, 1 = top).
-function stubbleTexture(top, seed) {
+function stubbleTexture(top, seed, skinColor) {
   const c = document.createElement('canvas'), W = c.width = 1024, H = c.height = 512;
   const g = c.getContext('2d');
   let s = seed;
@@ -129,17 +129,19 @@ function stubbleTexture(top, seed) {
     const edge = top - 0.075 * Math.sin(Math.min(1, side * 1.25) * Math.PI); // lower on the cheeks, higher at the lip and sideburns
     return soft(edge + 0.02, edge - 0.035, v) * soft(1.04, 0.9, side);
   };
+  const base = [skinColor >> 16, (skinColor >> 8) & 255, skinColor & 255], shadow = [34, 22, 15];
   const img = g.createImageData(W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W / 1.9; x++) { // a faint shadow under the hairs
-    const k = (y * W + x) * 4;
-    img.data[k] = 140; img.data[k + 1] = 98; img.data[k + 2] = 66; img.data[k + 3] = 105 * thick(x / W, 1 - y / H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { // skin, with a dark shadow under the hairs
+    const k = (y * W + x) * 4, a = 0.78 * thick(x / W, 1 - y / H);
+    for (let j = 0; j < 3; j++) img.data[k + j] = base[j] + (shadow[j] - base[j]) * a;
+    img.data[k + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   g.lineCap = 'round';
   for (let i = 0; i < 9000; i++) {
     const x = rnd() * W * 0.53, y = H * (0.3 + rnd() * 0.7);
     if (rnd() > thick(x / W, 1 - y / H)) continue;
-    g.strokeStyle = rnd() < 0.5 ? 'rgba(98,64,38,0.75)' : 'rgba(128,86,52,0.7)';
+    g.strokeStyle = rnd() < 0.5 ? 'rgba(24,14,8,0.85)' : 'rgba(42,26,16,0.8)';
     g.lineWidth = 1.1 + rnd();
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 2.5, y + 2 + rnd() * 3); g.stroke();
   }
@@ -150,7 +152,7 @@ function stubbleTexture(top, seed) {
 }
 
 // =====================================================================
-//  DAD — 1.90 m, bald, light brown stubble, black hooded puffer vest,
+//  DAD — 1.90 m, bald, almost black stubble, black hooded puffer vest,
 //        grey sweatpants, black shoes
 // =====================================================================
 export function createDad() {
@@ -158,7 +160,7 @@ export function createDad() {
   root.name = 'dad';
 
   const skin = toon(0xf3c29e);
-  const browM = toon(0x6e4a2e);
+  const browM = toon(0x5c3b22);
   const sweat = toon(0x9a9ea4);
   const sweatDark = toon(0x80848a);
   const hoodie = toon(0x232327, { outlineColor: 0x000000 });
@@ -229,8 +231,10 @@ export function createDad() {
   const head = new THREE.Group();
   head.position.set(0, 1.775, 0);
   body.add(head);
-  head.add(part(sphere(0.17, 40, 30), skin, { scale: [0.95, 1.08, 1.0] }));
-  head.add(part(sphere(0.13), skin, { pos: [0, -0.07, 0.02], scale: [1.05, 0.8, 1.0] })); // strong jaw
+  // The stubble is drawn on the skin itself, so the head and the jaw flow together without dark overlaps
+  const stubbly = (top, seed) => toon(0xffffff, { map: stubbleTexture(top, seed, 0xf3c29e), outlineColor: new THREE.Color(0xf3c29e).multiplyScalar(0.28).getHex() });
+  head.add(part(sphere(0.17, 48, 36), stubbly(0.475, 3), { scale: [0.95, 1.08, 1.0] }));
+  head.add(part(sphere(0.13, 48, 36), stubbly(0.66, 7), { pos: [0, -0.07, 0.02], scale: [1.05, 0.8, 1.0] })); // strong jaw
   for (const s of [-1, 1]) {
     head.add(part(sphere(0.048), skin, { pos: [s * 0.16, 0.0, -0.005], scale: [0.45, 1, 0.75] })); // ears
     head.add(part(sphere(0.022), toon(0xe0a888, { outline: false }), { pos: [s * 0.172, 0.0, 0.0], scale: [0.4, 1, 0.7] }));
@@ -248,25 +252,23 @@ export function createDad() {
   }
   head.add(part(sphere(0.036), skin, { pos: [0, 0.0, 0.172], scale: [0.95, 1, 0.9] })); // nose
 
-  // Stubble: a shadow of short light-brown hairs on the jaw, chin and upper lip.
-  // Two see-through skins, just outside the head and the jaw.
-  const stubble = (top, seed) => {
-    const m = toon(0xffffff, { outline: false }).clone();
-    m.map = stubbleTexture(top, seed);
-    m.transparent = true;
-    m.depthWrite = false;
-    m.userData.outlineParameters = { visible: false };
-    return m;
-  };
-  const beardShell = (r, mat, opts) => { const b = part(sphere(r, 48, 36), mat, opts); b.castShadow = false; head.add(b); };
-  beardShell(0.1715, stubble(0.475, 3), { scale: [0.95, 1.08, 1.0] });
-  beardShell(0.1315, stubble(0.66, 7), { pos: [0, -0.07, 0.02], scale: [1.05, 0.8, 1.0] });
-  // Smiling mouth with teeth
+  // A big wide smile with teeth, bent so it lies on the round face
   const mouth = new THREE.Group();
-  mouth.position.set(0, -0.078, 0.162);
-  mouth.rotation.x = -0.3;
-  mouth.add(part(new THREE.CircleGeometry(0.032, 24, Math.PI, Math.PI), toon(0x5a1e22, { outline: false }), { scale: [1, 0.75, 1] }));
-  mouth.add(part(new THREE.PlaneGeometry(0.05, 0.009), toon(0xffffff, { outline: false }), { pos: [0, -0.005, 0.001] }));
+  const faceZ = (x, y) => { // how far forward the head or jaw comes at this spot
+    const ball = (rx, ry, rz, cy, cz) => cz + rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - ((y - cy) / ry) ** 2));
+    return Math.max(ball(0.1615, 0.1836, 0.17, 0, 0), ball(0.1365, 0.104, 0.13, -0.07, 0.02));
+  };
+  const onFace = (geo, sx, sy, dy, lift) => {
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) * sx, y = -0.074 + dy + p.getY(i) * sy + 0.016 * (x / 0.088) ** 2; // the corners curl up
+      p.setXYZ(i, x, y, faceZ(x, y) + lift);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  };
+  mouth.add(part(onFace(new THREE.RingGeometry(0.001, 1, 40, 8, Math.PI, Math.PI), 0.088, 0.048, 0, 0.003), toon(0x5a1e22, { outline: false })));
+  mouth.add(part(onFace(new THREE.PlaneGeometry(1, 1, 24, 2), 0.15, 0.015, -0.0095, 0.005), toon(0xffffff, { outline: false })));
   head.add(mouth);
 
   root.userData = { body, head, armL, armR, ...dadLegs, eyes, hipY: 0.9, legRadius: 0.114, height: 1.9, headTop: 1.97 };
