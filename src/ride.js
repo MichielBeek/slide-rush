@@ -5,6 +5,7 @@ import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
 import { buildDistanceSign, buildGift, buildHeart } from './props.js';
 import { createIntro } from './intro.js';
+import { applyPose, SIT_ARMS } from './pose.js';
 import { buildArch } from './arches.js';
 import { worldById, makeMover } from './worlds.js';
 import { sledById } from './sleds.js';
@@ -167,15 +168,7 @@ function disposeOwn(obj) {
 //  Put a character in a sitting pose on the sled
 // ---------------------------------------------------------------------
 function sit(rider, spread = 0) {
-  const u = rider.userData;
-  u.legL.rotation.x = -Math.PI / 2 + 0.08;
-  u.legR.rotation.x = -Math.PI / 2 + 0.08;
-  u.legL.rotation.z = 0.04 - spread;
-  u.legR.rotation.z = -0.04 + spread;
-  u.body.position.y = u.legRadius - u.hipY;
-  u.body.rotation.set(0, 0, 0);
-  u.armL.rotation.set(-0.95, 0, -0.18);
-  u.armR.rotation.set(-0.95, 0, 0.18);
+  applyPose(rider, { sit: 1, spread, ...SIT_ARMS }); // this also puts every joint back where it belongs
 }
 
 // ---------------------------------------------------------------------
@@ -1588,7 +1581,7 @@ export function createRide({
     sleds: players.map(p => p.sledDef),
     skipIntro,
     get introAct() { return introOn ? intro.act : null; },
-    debug: { players, cracks, obstacles, gifts }, // for testing in the browser console
+    debug: { players, cracks, obstacles, gifts, intro }, // for testing in the browser console
     dispose() {
       for (const o of decor) if (o.userData.own) disposeOwn(o);
       for (const o of obstacles) if (o.mesh.userData.own) disposeOwn(o.mesh);

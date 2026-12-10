@@ -45,14 +45,37 @@ function armIK(u, side, target, elbowAt, weight) {
   elbow.rotation.x = lerp(elbow.rotation.x, bend, weight);
 }
 
-/** Puts a hand on a point in the world (side -1 = left arm). elbow = [out, up, forward]: where the elbow points. */
+const wanted = V(), aim = V(), got = V();
+/**
+ * Puts a hand on a point in the world (side -1 = left arm), after applyPose.
+ * elbow = [out, up, forward]: where the elbow points.
+ */
 export function reachFor(model, side, point, weight = 1, elbow = [0.6, -0.7, -0.4]) {
   if (weight <= 0) return;
-  const u = model.userData, arm = u[side < 0 ? 'armL' : 'armR'];
+  const u = model.userData, L = side < 0 ? 'L' : 'R', arm = u['arm' + L], forearm = u['elbow' + L], wrist = u['wrist' + L];
+  const before = arm.quaternion.clone(), bendBefore = forearm.rotation.x;
   model.updateWorldMatrix(true, true);
-  u.chest.worldToLocal(to.copy(point)).sub(arm.position);
-  armIK(u, side, to, pole.set(side * elbow[0], elbow[1], elbow[2]), weight);
+  wanted.copy(point);
+  aim.copy(point);
+  for (let i = 0; i < 4; i++) { // a bent wrist moves the hand, so aim again until the hand is where it should be
+    u.chest.worldToLocal(to.copy(aim)).sub(arm.position);
+    armIK(u, side, to, pole.set(side * elbow[0], elbow[1], elbow[2]), 1);
+    arm.updateWorldMatrix(false, true);
+    aim.add(wanted).sub(wrist.localToWorld(got.set(0, -u.bones.hand, 0)));
+  }
+  arm.quaternion.slerp(before, 1 - weight);
+  forearm.rotation.x = lerp(bendBefore, forearm.rotation.x, weight);
 }
+
+// A hand to a place (side 'L' or 'R'): [outward, up, forward] from the shoulder, and where the elbow points
+export const hand = (side, [o, u, f], elbow) => ({
+  ['ik' + side]: 1, [`h${side}o`]: o, [`h${side}u`]: u, [`h${side}f`]: f,
+  ...(elbow && { [`e${side}o`]: elbow[0], [`e${side}u`]: elbow[1], [`e${side}f`]: elbow[2] }),
+});
+export const hands = (at, elbow) => ({ ...hand('L', at, elbow), ...hand('R', at, elbow) });
+
+// How the arms are held on a sled: elbows bent, hands at the rope
+export const SIT_ARMS = { armLx: -0.5, armRx: -0.5, armLz: -0.2, armRz: 0.2, elbowL: 0.7, elbowR: 0.7 };
 
 // ---------- the pose ----------
 const body0 = new THREE.Quaternion(), inv = new THREE.Quaternion(), qHip = new THREE.Quaternion(), qFK = new THREE.Quaternion();
@@ -65,7 +88,7 @@ const TOE = 1.0; // how far the heel comes up on tiptoe
 /**
  * Everything in `p` may be left out. Angles are radians; "of the hip height" means 1 = as high as the hips.
  *
- * Whole body: x, hop (meters, feet come along), big (size), roll (lean sideways), bow (lean forward),
+ * Whole body: x, hop (meters, feet come along), air (how high the model itself is), big (size), roll (lean sideways), bow (lean forward),
  *   flip (somersault), hipYaw (turn the hips), hipX, hipZ (move the hips, of the hip height).
  * Legs: down (hips sink, knees bend; of the hip height), crouch (the same, as a leg angle), tip (on tiptoe, 0–1; tipL, tipR for one foot),
  *   footLx/y/z, footRx/y/z (move a foot, of the hip height), footLyaw, footRyaw (turn a foot), footLp, footRp (toes down),
@@ -91,7 +114,7 @@ export function applyPose(model, p) {
     f.lift = (p[`foot${L}y`] ?? 0) * H + legLength * (1 - Math.cos(swing));
     f.tip = clamp((p.tip ?? 0) + (p['tip' + L] ?? 0), 0, 1) * TOE;
     f.pitch = p[`foot${L}p`] ?? 0;
-    f.ground = clamp(1 - (hop + f.lift) / 0.04, 0, 1);
+    f.ground = clamp(1 - (hop + (p.air ?? 0) + f.lift) / 0.04, 0, 1);
     // turning around the ball of the foot lifts the heel
     const up = u.ankleY - u.toeY, c = Math.cos(f.tip), sn = Math.sin(f.tip);
     off.set(0, up * c + u.toeZ * sn - up, up * sn - u.toeZ * c + u.toeZ).applyAxisAngle(Y, f.yaw);

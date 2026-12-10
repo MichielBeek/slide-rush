@@ -1,17 +1,10 @@
 // The little moves Papa and Emmy make in the menu (one every 10 seconds).
 // How a pose works is written in pose.js.
-import { applyPose, lerp, ramp, hump, clamp, jump, timeline, rest, PLACE } from './pose.js';
+import { applyPose, lerp, ramp, hump, clamp, jump, timeline, rest, hand, hands, PLACE } from './pose.js';
 
 export { applyPose, lerp, ramp };
 
 const TAU = Math.PI * 2;
-// A hand to a place (side 'L' or 'R'): [outward, up, forward] from the shoulder, and where the elbow points
-const hand = (side, [o, u, f], elbow) => ({
-  ['ik' + side]: 1, [`h${side}o`]: o, [`h${side}u`]: u, [`h${side}f`]: f,
-  ...(elbow && { [`e${side}o`]: elbow[0], [`e${side}u`]: elbow[1], [`e${side}f`]: elbow[2] }),
-});
-const hands = (at, elbow) => ({ ...hand('L', at, elbow), ...hand('R', at, elbow) });
-
 // Each move: how long it takes, and the pose at time t (small = Emmy, who jumps higher and has short arms and a big head).
 // The mouth joins in: shouting, yawning, puffing, singing...
 // `turn` and `flip` are whole spins, so they end up back where they started.
@@ -225,6 +218,9 @@ const MOVES = {
   }],
 };
 const EVERY = 10; // seconds from one move to the next
+
+/** The pose of a menu move, also used in the start shows. */
+export const movePose = (name, t, small) => MOVES[name][1](t, small);
 
 // Slides into the move and out again
 function blend(base, p, long, time) {

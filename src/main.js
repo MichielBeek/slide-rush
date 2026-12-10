@@ -788,6 +788,7 @@ function startRide() {
     riderId: selectedRider,
     front: frontRider,
     worldId,
+    introAct: window.slideRush?.introAct, // for testing: which start show
     sleds: { ...sledChoice },
     names: { dad: nameOf('dad'), emmy: nameOf('emmy') },
     colors: RIDER_COLORS,
