@@ -19,7 +19,7 @@ export const SLEDS = [
   { id: 'hamster', name: 'Flipflap', desc: 'A giant fluffy friend. Pulls in gifts like a magnet!', speed: 0.97, steer: 1.05, jump: 1.1, surface: { snow: 1.0, sand: 1.0, junk: 1.0 }, ability: 'magnet', build: buildHamster },
   { id: 'unicorn', name: 'Unicorn', desc: 'Bouncy! Floats long in the air.', speed: 0.98, steer: 1.0, jump: 1.14, surface: { snow: 0.98, sand: 1.04, junk: 0.95 }, ability: 'float', build: buildUnicorn },
   { id: 'door', name: 'Front Door', desc: 'A sturdy wooden front door. Rumbles over scrap.', speed: 1.04, steer: 0.92, jump: 0.92, surface: { snow: 0.95, sand: 0.95, junk: 1.12 }, build: buildFrontDoor },
-  { id: 'lid', name: 'Trash Can', desc: 'A rolling metal bin: the sharpest steering of all.', speed: 0.95, steer: 1.25, jump: 1.0, surface: { snow: 1.02, sand: 0.95, junk: 1.06 }, build: buildTrashCan },
+  { id: 'lid', name: 'Wheelie Bin', desc: 'A big bin on wheels: the sharpest steering of all.', speed: 0.95, steer: 1.25, jump: 1.0, surface: { snow: 1.02, sand: 0.95, junk: 1.06 }, build: buildKliko },
   { id: 'kitten', name: 'Kruimel', desc: 'Never slips: ice, oil and quicksand can’t stop her.', speed: 1.0, steer: 1.0, jump: 1.0, surface: { snow: 1.0, sand: 1.0, junk: 1.0 }, ability: 'grip', build: buildKitten },
   { id: 'dogbed', name: 'Dog Cushion', desc: 'Big, soft and cosy. Bounces a little higher.', speed: 0.96, steer: 1.02, jump: 1.08, surface: { snow: 1.04, sand: 1.06, junk: 0.92 }, build: buildDogBed },
 ];
@@ -508,73 +508,79 @@ function buildFrontDoor({ length: L, width: W }) {
 }
 
 // ---------------------------------------------------------------------
-//  A galvanized metal trash can lying on its side, lid at the front
+//  A "kliko": a dark grey Dutch wheelie bin with a blue lid, lying on its back.
+//  The lid is at the front, the wheels are at the back.
 // ---------------------------------------------------------------------
-function buildTrashCan({ length: L, width: W }) {
+function buildKliko({ length: L, width: W }) {
   const g = new THREE.Group();
-  const R = W * 0.58 + 0.06, len = L * 0.92;
-  const metal = toon(0xb9c3cc, { outlineColor: 0x3b4450 });
-  const ridge = toon(0x9aa5b0, { outlineColor: 0x3b4450, thickness: 0.003 });
-  const dark = toon(0x2e333a, { outline: false });
-  const can = new THREE.Group();
-  can.position.y = R;
-  g.add(can);
-  // the can body, with wavy ribs pressed into the middle part (like a real galvanized bin)
-  const bodyGeo = new THREE.CylinderGeometry(R, R * 0.9, len, 48, 12);
-  const bp = bodyGeo.attributes.position;
-  for (let i = 0; i < bp.count; i++) {
-    const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
-    if (Math.abs(y) < len * 0.17) {
-      const a = Math.atan2(z, x);
-      const k = 1 + 0.035 * Math.cos(a * 16);
-      bp.setX(i, x * k); bp.setZ(i, z * k);
-    }
+  const H = L * 0.88, w = W * 1.2 + 0.04, d = W * 0.95 + 0.08; // height, width and depth if it stood upright
+  const taper = 0.84; // the bottom is smaller than the top
+  const grey = toon(0x2c3037, { outlineColor: 0x0c0d11 });
+  const dark = toon(0x1f2228, { outlineColor: 0x0c0d11 });
+  const blue = toon(0x2263b0, { outlineColor: 0x0d2a52 });
+  const lightBlue = toon(0x2f74c4, { outline: false });
+  const box = (bw, bh, bd, r, mat, x, y, z) => mesh(new RoundedBoxGeometry(bw, bh, bd, 4, r), mat, x, y, z);
+
+  // Built standing up (front = +z), and laid on its back at the end
+  const bin = new THREE.Group();
+  const bodyGeo = new RoundedBoxGeometry(w, H, d, 6, 0.07);
+  const p = bodyGeo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const k = THREE.MathUtils.lerp(taper, 1, p.getY(i) / H + 0.5);
+    p.setX(i, p.getX(i) * k);
+    p.setZ(i, (p.getZ(i) + d / 2) * k - d / 2); // the back stays straight
   }
-  bodyGeo.computeVertexNormals();
-  const body = mesh(bodyGeo, metal);
-  body.rotation.x = -Math.PI / 2; // lying down: the wide open top points forward (-z)
-  can.add(body);
-  // the classic ridges around the can
-  for (const z of [-0.3, -0.22, 0.22, 0.3]) {
-    can.add(mesh(new THREE.TorusGeometry(R * (1 - (z + 0.5) * 0.1) + 0.01, 0.02, 8, 40), ridge, 0, 0, z * len));
-  }
-  // rolled rim and a domed lid with a handle
-  const rimF = mesh(new THREE.TorusGeometry(R + 0.015, 0.03, 10, 40), metal, 0, 0, -len / 2);
-  can.add(rimF);
-  const lid = mesh(new THREE.SphereGeometry(R + 0.04, 32, 12, 0, Math.PI * 2, 0, Math.PI * 0.3), metal, 0, 0, -len / 2 + R * 0.62);
-  lid.rotation.x = -Math.PI / 2;
-  can.add(lid);
-  for (const r of [0.45, 0.75]) can.add(mesh(new THREE.TorusGeometry((R + 0.04) * r, 0.012, 6, 32), ridge, 0, 0, -len / 2 - 0.04 - (1 - r) * 0.12));
-  const handle = mesh(new THREE.TorusGeometry(0.1, 0.02, 8, 16, Math.PI), dark, 0, 0, -len / 2 - 0.2);
-  handle.rotation.y = Math.PI / 2;
-  can.add(handle);
-  // side handles and the bottom rim
+  bin.add(mesh(bodyGeo, grey));
+  // thick collar around the top, with little supports under it
+  const top = H / 2;
+  bin.add(box(w + 0.08, 0.11, d + 0.06, 0.025, dark, 0, top - 0.03, 0.01));
+  bin.add(box(w + 0.12, 0.035, d + 0.1, 0.015, dark, 0, top + 0.02, 0.01));
+  const rib = (x, z) => bin.add(box(0.035, 0.12, 0.035, 0.012, dark, x, top - 0.13, z));
+  for (const x of [-0.36, -0.12, 0.12, 0.36]) rib(x * w, d / 2 - 0.005);
+  for (const sx of [-1, 1]) for (const z of [-0.3, -0.1, 0.25]) rib(sx * (w / 2 - 0.005), z * d);
+
+  // blue lid: a flat edge, a raised middle with a hollow, and two grips at the front corners
+  bin.add(box(w + 0.07, 0.06, d + 0.06, 0.025, blue, 0, top + 0.065, 0.01));
+  bin.add(box(w * 0.86, 0.1, d * 0.84, 0.045, blue, 0, top + 0.1, 0.01));
+  bin.add(box(w * 0.5, 0.02, d * 0.22, 0.009, lightBlue, 0, top + 0.148, d * 0.2));
+  bin.add(box(w * 0.5, 0.02, d * 0.22, 0.009, lightBlue, 0, top + 0.148, -d * 0.14));
   for (const sx of [-1, 1]) {
-    const h = mesh(new THREE.TorusGeometry(0.07, 0.016, 8, 14, Math.PI), dark, sx * (R + 0.01), 0, -len * 0.38);
-    h.rotation.set(0, 0, sx * -Math.PI / 2);
-    can.add(h);
+    const grip = mesh(new THREE.CapsuleGeometry(0.028, 0.1, 6, 10), blue, sx * w * 0.36, top + 0.125, d / 2 - 0.02);
+    grip.rotation.z = Math.PI / 2;
+    bin.add(grip);
   }
-  can.add(mesh(new THREE.TorusGeometry(R * 0.9 + 0.01, 0.025, 8, 36), ridge, 0, 0, len / 2));
-  // a few dents and a smiley sticker, and a banana peel stuck on the side
-  for (const [a, z] of [[0.8, 0.1], [2.4, -0.15], [4.0, 0.25]]) {
-    const d = mesh(new THREE.CircleGeometry(0.06, 12), toon(0x8d97a2, { outline: false }), Math.cos(a) * (R + 0.003), Math.sin(a) * (R + 0.003), z * len);
-    d.lookAt(Math.cos(a) * 5, Math.sin(a) * 5 + R, z * len);
-    can.add(d);
+  // the bar at the back you pull it along with
+  const bar = mesh(new THREE.CylinderGeometry(0.024, 0.024, w * 0.9, 10), dark, 0, top + 0.06, -d / 2 - 0.02);
+  bar.rotation.z = Math.PI / 2;
+  bin.add(bar);
+
+  // lay it down; tip it just enough that the side you sit on is level
+  const tip = Math.atan(d * (1 - taper) / H);
+  bin.rotation.x = -Math.PI / 2 - tip;
+  bin.position.y = d / 2 + 0.05 + d * (1 - taper) / 2;
+  g.add(bin);
+
+  // two wheels on an axle
+  const r = 0.15, back = H / 2 - 0.1;
+  for (const sx of [-1, 1]) {
+    const wheel = new THREE.Group();
+    wheel.position.set(sx * (w * taper / 2 + 0.05), r, back);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.add(mesh(new THREE.CylinderGeometry(r, r, 0.07, 28), toon(0x1c1e23, { outlineColor: 0x060608 })));
+    wheel.add(mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.078, 24), grey));
+    wheel.add(mesh(new THREE.CylinderGeometry(r * 0.2, r * 0.2, 0.1, 14), dark));
+    for (let i = 0; i < 3; i++) { // spokes
+      const spoke = mesh(new THREE.BoxGeometry(r * 1.2, 0.084, 0.022), toon(0x1c1e23, { outline: false }));
+      spoke.rotation.y = i * Math.PI / 3;
+      wheel.add(spoke);
+    }
+    g.add(wheel);
   }
-  const sticker = mesh(new THREE.CircleGeometry(0.09, 20), toon(0xffd23f, { outlineColor: 0x6b4a00 }), R * 0.72, R * 0.72, len * 0.08);
-  sticker.lookAt(R * 5, R * 5 + R, len * 0.08);
-  can.add(sticker);
-  const peel = new THREE.Group();
-  peel.position.set(-R * 0.75, R * 0.66, len * 0.15);
-  const yellow = toon(0xffe05a, { outlineColor: 0x7a5a00 });
-  for (let i = 0; i < 3; i++) {
-    const strip = mesh(new THREE.CapsuleGeometry(0.025, 0.14, 4, 8), yellow, 0, 0, 0);
-    strip.rotation.z = -0.9 + i * 0.9;
-    strip.translateY(0.07);
-    peel.add(strip);
-  }
-  can.add(peel);
-  g.userData.deckTop = R * 2 - 0.02;
+  const axle = mesh(new THREE.CylinderGeometry(0.02, 0.02, w * taper + 0.1, 8), dark, 0, r, back);
+  axle.rotation.z = Math.PI / 2;
+  g.add(axle);
+
+  g.userData.deckTop = d + 0.04 + d * (1 - taper) / 2;
   return g;
 }
 

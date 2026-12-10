@@ -111,7 +111,7 @@ const NL_SLEDS = {
   hamster: { name: 'Flipflap', desc: 'Een reuzezachte vriend. Trekt cadeaus aan als een magneet!' },
   unicorn: { name: 'Eenhoorn', desc: 'Stuiterig! Blijft lang in de lucht hangen.' },
   door: { name: 'Voordeur', desc: 'Een stevige houten voordeur. Dendert over schroot.' },
-  lid: { name: 'Vuilnisbak', desc: 'Een rollende metalen bak: stuurt het scherpst van allemaal.' },
+  lid: { name: 'Kliko', desc: 'Een grote bak op wieltjes: stuurt het scherpst van allemaal.' },
   kitten: { name: 'Kruimel', desc: 'Glijdt nooit uit: ijs, olie en drijfzand houden haar niet tegen.' },
   dogbed: { name: 'Hondenkussen', desc: 'Groot, zacht en knus. Springt net iets hoger.' },
 };
