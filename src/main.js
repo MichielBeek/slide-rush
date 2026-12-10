@@ -387,7 +387,7 @@ const MODES = {
         const [l, r, up, down, jump] = TOGETHER_KEYS[id];
         return id === frontRider
           ? `${K(up)}${K(down)} ${t('speedW')}<span class="sep">·</span>${K(l)}${K(r)} ${t('lean')}<span class="sep">·</span>${K(jump)} ${t('jumpW')}`
-          : `${K(l)}${K(r)} ${t('steerW')}`;
+          : `${K(l)}${K(r)} ${t('steerW')}<span class="sep">·</span>${K(jump)} ${t('jumpW')}`;
       };
       return { dad: k('dad'), emmy: k('emmy') };
     },
@@ -658,7 +658,7 @@ function rideHint() {
   if (mode === 'together') {
     const back = frontRider === 'dad' ? 'emmy' : 'dad';
     const f = TOGETHER_KEYS[frontRider], b = TOGETHER_KEYS[back];
-    return g(who(frontRider), K(f[2]), K(f[3]), t('speedW'), K(f[0]), K(f[1]), t('lean'), K(f[4]), t('jumpW')) + g(who(back), K(b[0]), K(b[1]), t('steerW')) + g(K('P'), t('pause'));
+    return g(who(frontRider), K(f[2]), K(f[3]), t('speedW'), K(f[0]), K(f[1]), t('lean'), K(f[4]), t('jumpW')) + g(who(back), K(b[0]), K(b[1]), t('steerW'), K(b[4]), t('jumpW')) + g(K('P'), t('pause'));
   }
   return g(t('steer'), K('A'), K('D'), '/', K('←'), K('→')) + g(t('speedKey'), K('W'), K('S')) + g(t('jumpKey'), K('Space'), '/', K('Num 0')) + g(K('P'), t('pause'), K('Esc'), t('menuKey'));
 }

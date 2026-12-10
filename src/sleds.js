@@ -654,12 +654,12 @@ function buildKitten({ length: L, width: W }) {
   }
   head.add(mesh(new THREE.SphereGeometry(hs * 0.2, 12, 10), white, 0, -hs * 0.55, -hs * 0.7)); // chin
   head.add(mesh(new THREE.SphereGeometry(hs * 0.1, 12, 10).scale(1.3, 0.8, 0.8), pink, 0, -hs * 0.17, -hs * 1.02)); // nose
-  // big green eyes with slit pupils
+  // big brown eyes with slit pupils
   const eyes = [];
   for (const side of [-1, 1]) {
     const e = new THREE.Group();
     e.position.set(side * hs * 0.4, hs * 0.08, -hs * 0.83);
-    e.add(mesh(new THREE.SphereGeometry(hs * 0.25, 16, 12).scale(1, 1.08, 0.5), toon(0x7fd14a, { outlineColor: 0x1b1238 })));
+    e.add(mesh(new THREE.SphereGeometry(hs * 0.25, 16, 12).scale(1, 1.08, 0.5), toon(0x9a5a2a, { outlineColor: 0x1b1238 })));
     e.add(mesh(new THREE.SphereGeometry(hs * 0.19, 12, 10).scale(0.4, 1, 0.5), toon(0x111111, { outline: false }), 0, 0, -hs * 0.06));
     e.add(mesh(new THREE.SphereGeometry(hs * 0.06, 8, 6), toon(0xffffff, { emissive: 0xffffff, outline: false }), side * -hs * 0.06, hs * 0.08, -hs * 0.1));
     e.rotation.y = side * 0.25;

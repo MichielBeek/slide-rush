@@ -431,6 +431,7 @@ body:not([data-mode="solo"]) .stats span { width: auto; }
 body:not([data-mode="solo"]) .stats b { gap: 0.15rem; }
 @media (max-height: 980px) { body:not([data-mode="solo"]) .mode-info p { display: none; } }
 .keys .sep { margin: 0 0.15rem; opacity: 0.6; }
+body[data-mode="together"] .keys { flex-wrap: nowrap; white-space: nowrap; zoom: 0.78; }
 
 /* The big START button */
 #start {

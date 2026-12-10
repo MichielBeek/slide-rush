@@ -61,11 +61,11 @@ const KEYS = {
   p1: { left: ['KeyA'], right: ['KeyD'], fast: ['KeyW'], brake: ['KeyS'], jump: ['Space'] },
   p2: { left: ['ArrowLeft'], right: ['ArrowRight'], fast: ['ArrowUp'], brake: ['ArrowDown'], jump: ['Numpad0', 'ControlRight'] },
 };
-// Together: the one in front sets the speed, jumps and leans (which steers a little);
-// the one in the back does the real steering, and only that.
+// Together: the one in front sets the speed and leans (which steers a little);
+// the one in the back does the real steering. Both can jump.
 const togetherKeys = front => {
   const f = front === 'dad' ? KEYS.p1 : KEYS.p2, b = front === 'dad' ? KEYS.p2 : KEYS.p1;
-  return { left: b.left, right: b.right, fast: f.fast, brake: f.brake, jump: f.jump, leanLeft: f.left, leanRight: f.right };
+  return { left: b.left, right: b.right, fast: f.fast, brake: f.brake, jump: [...f.jump, ...b.jump], leanLeft: f.left, leanRight: f.right };
 };
 const LEAN_STEER = 0.175; // how much leaning steers, compared to real steering
 const ALL_GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Numpad0', 'ControlRight'];
