@@ -197,17 +197,17 @@ export function createDad() {
   const puff = y => 0.013 * Math.abs(Math.sin(((y - 0.96) / 0.135) * Math.PI));
   const vestProfile = [];
   for (let y = 0.96; y <= 1.5001; y += 0.01) vestProfile.push([profileAt(vestKeys, y) + puff(y), y]);
-  vestProfile.push([0.24, 1.55], [0.19, 1.6], [0.12, 1.635], [0.001, 1.65]);
+  vestProfile.push([0.245, 1.53], [0.19, 1.56], [0.11, 1.58], [0.001, 1.585]);
   body.add(part(lathe(vestProfile, 48), vest, { scale: [1.1, 1, 0.78] }));
 
   // Zipper: little metal teeth that follow the vest's front
-  for (let y = 0.98; y <= 1.56; y += 0.022) {
+  for (let y = 0.98; y <= 1.53; y += 0.022) {
     const r = y <= 1.5 ? profileAt(vestKeys, y) + puff(y) : 0.24;
     body.add(part(new THREE.BoxGeometry(0.018, 0.012, 0.01), metal, { pos: [0, y, r * 0.78 + 0.003] }));
   }
   body.add(part(new THREE.BoxGeometry(0.022, 0.045, 0.012), metal, { pos: [0, 1.5, 0.222] })); // zipper pull
-  // Puffy collar
-  body.add(part(new THREE.TorusGeometry(0.115, 0.045, 14, 32), vest, { pos: [0, 1.625, 0.005], rot: [Math.PI / 2, 0, 0], scale: [1.12, 0.95, 1] }));
+  // Small collar, low enough to keep his chin free
+  body.add(part(new THREE.TorusGeometry(0.1, 0.028, 14, 32), vest, { pos: [0, 1.575, 0.005], rot: [Math.PI / 2, 0, 0], scale: [1.12, 0.95, 1] }));
 
   // Hood lying on the back + hoodie drawstrings
   body.add(part(new THREE.TorusGeometry(0.15, 0.07, 14, 28, Math.PI), hoodie, { pos: [0, 1.6, -0.08], rot: [-Math.PI / 2 + 0.3, 0, 0], scale: [1.2, 1, 1] }));

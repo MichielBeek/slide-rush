@@ -230,7 +230,8 @@ for (const id of ['dad', 'emmy']) {
 }
 
 // ---------- saved choices ----------
-const GIFT_BEST_KEY = 'slideRush.giftBest';
+const GIFT_BEST_KEY = 'slideRush.giftBest2'; // a new list: there are far fewer gifts than before
+localStorage.removeItem('slideRush.giftBest');
 const NAMES_KEY = 'slideRush.names', BEST_KEY = 'slideRush.best', SLEDS_KEY = 'slideRush.sleds', PREFS_KEY = 'slideRush.prefs', WALLET_KEY = 'slideRush.gifts';
 const defaultNames = { dad: 'Papa', emmy: 'Emmy' };
 const names = load(NAMES_KEY, defaultNames);
@@ -600,7 +601,7 @@ const ui = {
   next: $('next'), nextFill: $('nextfill'), speedLines: $('speedlines'), toasts: $('toasts'), confetti: $('confetti'),
   best: $('best'), lives: $('lives'), gifts: $('gifts'), giftChip: $('gift-chip'), level: $('level'), levelRing: $('level-ring'),
   levelBadge: document.querySelector('.level-badge'), shield: $('shield-chip'), patch: $('patch-warning'), flash: $('flash'),
-  countdown: $('countdown'), pause: $('pause'), hint: $('ride-hint'),
+  countdown: $('countdown'), pause: $('pause'), hint: $('ride-hint'), timer: $('timer'), timerNum: $('timer-num'),
   gameover: $('gameover'), goDist: $('go-dist'), goBest: $('go-best'), goSpeed: $('go-speed'), goJumps: $('go-jumps'),
   goGifts: $('go-gifts'), goLevel: $('go-level'), goTitle: $('go-title'), goWhere: $('go-where'), medal: $('medal'), medalLabel: $('medal-label'),
 };
@@ -608,7 +609,7 @@ let ride = null;
 let paused = false;
 let shownLives = -1;
 let hintTimer = 0;
-let lastMilestone = 0;
+let lastTick = 0;
 let lastLevel = 1;
 let recordShown = false;
 let runBest = 0;
@@ -620,35 +621,6 @@ function setPaused(v) {
   ui.pause.hidden = !v;
   sound.play('pause');
   if (v) sound.updateRide(0, false);
-}
-
-// ---------- old-school comic bursts: POW! BONK! WHOOSH! ----------
-let lastPow = 0;
-let powSide = 1;
-function pow(kind, { x, y, big = false, force = false } = {}) {
-  const now = performance.now();
-  if (!force && now - lastPow < 450) return; // not too many at once
-  lastPow = now;
-  const words = list('pow')[kind];
-  const [word, cls] = words[Math.floor(Math.random() * words.length)];
-  const el = document.createElement('div');
-  el.className = `pow ${cls}`;
-  el.innerHTML = `<i class="pow-rays"></i><i class="pow-back"></i><b data-word="${word}">${word}</b>`;
-  const rot = (Math.random() - 0.5) * 30;
-  // Keep the middle of the screen free (that's where you look while riding):
-  // bursts pop up in a band on the left or the right side instead.
-  const side = x != null ? (x < 50 ? -1 : 1) : (powSide = -powSide);
-  const px = side < 0 ? 9 + Math.random() * 14 : 77 + Math.random() * 14;
-  const py = y ?? (big ? 52 : 42) + Math.random() * 22; // below the HUD at the top, above the hints at the bottom
-  el.style.left = `${px}%`;
-  el.style.top = `${py}%`;
-  el.style.setProperty('--tilt', `${side * -18}deg`);
-  el.style.setProperty('--rot', `${rot}deg`);
-  const size = big ? 20 : 11 + word.length * 0.55;
-  el.style.setProperty('--size', `${size}rem`);
-  el.style.setProperty('--fs', `${Math.min(big ? 4.6 : 3.4, (size * 1.5) / Math.max(4, word.length))}rem`);
-  $('pow').appendChild(el);
-  setTimeout(() => el.remove(), 1000);
 }
 
 function rideHint() {
@@ -691,13 +663,6 @@ function showToast(big, small, cls = '') {
 function restartAnim(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 
 function checkProgress(d) {
-  const m = previousMilestone(d);
-  if (m > lastMilestone) {
-    lastMilestone = m;
-    const C = list('cheers');
-    showToast(`${m} m`, C[m] || (m >= 5000 ? C.master : C.keep));
-    sound.play('milestone');
-  }
   const lvl = ride.level;
   if (lvl > lastLevel) {
     lastLevel = lvl;
@@ -706,14 +671,12 @@ function checkProgress(d) {
     restartAnim(ui.flash, 'go');
     sound.play('level');
     sound.setTempo(Math.min(1.35, 1 + (lvl - 1) * 0.04)); // the music speeds up too
-    pow('level', { force: true });
   }
   if (!recordShown && runBest > 0 && d > runBest) {
     recordShown = true;
     showToast(t('newRecord'), t('beat', { n: runBest }), 'record');
     confetti(70);
     sound.play('record');
-    pow('record', { big: true, force: true });
   }
 }
 
@@ -760,7 +723,8 @@ function startRide() {
   ui.toasts.innerHTML = '';
   hintTimer = 0;
   shownLives = -1;
-  lastMilestone = 0;
+  lastTick = 0;
+  ui.timer.className = 'timer';
   lastLevel = 1;
   recordShown = false;
   runBest = best[bestKey()] || 0;
@@ -768,7 +732,6 @@ function startRide() {
   runGiftBest = giftBest[giftKey()] || 0;
   $('gift-best').textContent = runGiftBest;
   ui.giftChip.classList.remove('record');
-  $('pow').innerHTML = '';
   sound.play('start');
   sound.setTempo(1);
   sound.music(W.id);
@@ -797,7 +760,6 @@ function startRide() {
         ui.gifts.textContent = data.count;
         restartAnim(ui.giftChip, 'bump');
         sound.play('gift');
-        if (data.count % 5 === 0) pow('gift', { x: 80 });
         if (!giftRecordShown && runGiftBest > 0 && data.count > runGiftBest) {
           giftRecordShown = true;
           showToast(t('giftRecord'), t('moreThan', { n: runGiftBest }), 'gift');
@@ -806,22 +768,27 @@ function startRide() {
         }
         if (data.count > runGiftBest) $('gift-best').textContent = data.count;
       }
+      if (type === 'checkpoint') {
+        const C = list('cheers'), m = data.meters;
+        showToast(t('checkpoint'), `${m} m · ${C[m] || (m >= 5000 ? C.master : C.keep)}`);
+        sound.play('milestone');
+        restartAnim(ui.timer, 'bump');
+      }
+      if (type === 'timeUp') { sound.play('timeUp'); showToast(t('timeUp'), '', 'timeup'); restartAnim(ui.flash, 'hit'); }
       if (type === 'heart') { sound.play('life'); showToast('+1 ❤', t('extraLife'), 'gift'); restartAnim(ui.flash, 'go'); }
-      if (type === 'shield') { showToast(t('shieldToast'), t('bathtubSaved'), 'shield'); restartAnim(ui.flash, 'go'); sound.play('shield'); pow('shield', { force: true }); }
+      if (type === 'shield') { showToast(t('shieldToast'), t('bathtubSaved'), 'shield'); restartAnim(ui.flash, 'go'); sound.play('shield'); }
       if (type === 'crash') {
         sound.play('crash');
         if (ride && ride.maxLives > 1) sound.play('heart');
-        pow('crash', { force: true, big: data.livesLeft === 0 });
         restartAnim(ui.flash, 'hit');
       }
-      if (type === 'crackClear') pow('crack', { force: true });
       if (type === 'crackAhead' && data.first) showToast(t('crackTitle'), t('crackSub'), 'level');
-      if (type === 'jump') { sound.play('jump'); if (Math.random() < 0.35) pow('jump'); }
-      if (type === 'bounce') { sound.play('bounce'); pow('bounce', { force: true }); }
-      if (type === 'launch') { sound.play('launch'); pow('launch'); }
-      if (type === 'land' && data.hard > 0.25) { sound.play('land', data); if (data.hard > 0.75) pow('land'); }
+      if (type === 'jump') sound.play('jump');
+      if (type === 'bounce') sound.play('bounce');
+      if (type === 'launch') sound.play('launch');
+      if (type === 'land' && data.hard > 0.25) sound.play('land', data);
     },
-    onGameOver: ({ distance, topSpeed, jumps, gifts, level }) => {
+    onGameOver: ({ distance, topSpeed, jumps, gifts, level, timeUp }) => {
       const key = bestKey();
       const isRecord = distance > (best[key] || 0);
       if (isRecord) { best[key] = distance; save(BEST_KEY, best); }
@@ -835,22 +802,24 @@ function startRide() {
       const mName = medal ? list('medals')[medal[1]] : null;
       ui.medalLabel.textContent = medal ? mName[0] : t('oops');
       $('medal-mark').textContent = medal ? medal[3] : '💫';
-      ui.goTitle.textContent = medal ? mName[1] : t('wipeout');
-      ui.goTitle.classList.toggle('good', !!medal);
+      ui.goTitle.textContent = timeUp ? t('timeUp') : medal ? mName[1] : t('wipeout');
+      ui.goTitle.classList.toggle('good', !!medal && !timeUp);
       sound.stopRide();
       sound.music(null);
       setTimeout(() => sound.play(medal ? 'medal' : 'wipeout', { tier: medal ? medal[2] : 0 }), 350);
-      const gb = $('go-gift-best');
-      gb.textContent = isGiftRecord ? `🎁 ${t('newGiftRecord')}` : giftBest[gKey] ? t('giftRecordGo', { n: giftBest[gKey] }) : '';
-      gb.className = `go-best${isGiftRecord ? ' record gifts' : ''}`;
+      const recTile = (id, isNew, key, newKey) => {
+        $(id).classList.toggle('new', isNew);
+        $(id).querySelector('span').textContent = t(isNew ? newKey : key);
+      };
+      recTile('go-rec-dist', isRecord, 'recDist', 'newRecord');
+      recTile('go-rec-gifts', isGiftRecord, 'recGifts', 'giftRecord');
+      $('go-gift-best').textContent = giftBest[gKey] || 0;
       ui.goWhere.textContent = `${worldText(W, 'name')} · ${[...new Set(ride.sleds.map(s => sledText(s, 'name')))].join(' & ')}`;
       countUp(ui.goDist, distance);
-      ui.goBest.textContent = isRecord ? t('newRecordGo') : t('bestGo', { n: best[key] });
-      ui.goBest.classList.toggle('record', isRecord);
+      ui.goBest.textContent = best[key] || 0;
       ui.goSpeed.textContent = topSpeed;
       ui.goJumps.textContent = jumps;
       countUp(ui.goGifts, gifts, 700);
-      $('go-gift-rec').textContent = Math.max(giftBest[gKey] || 0, gifts);
       $('go-gift-chip').classList.toggle('record', isGiftRecord);
       ui.goLevel.textContent = level;
       ui.gameover.hidden = false;
@@ -990,6 +959,13 @@ function updateHud(dt) {
   const from = previousMilestone(d), to = nextMilestone(d);
   ui.next.textContent = to;
   ui.nextFill.style.width = `${((d - from) / (to - from)) * 100}%`;
+  // the checkpoint clock: red and beeping in the last 5 seconds
+  const secs = Math.ceil(ride.timeLeft);
+  ui.timerNum.textContent = secs;
+  const low = secs <= 5 && ui.gameover.hidden;
+  ui.timer.classList.toggle('low', low);
+  if (low && ride.running && secs > 0 && secs !== lastTick) sound.play('tick', { last: secs });
+  lastTick = secs;
   ui.level.textContent = ride.level;
   ui.levelRing.style.strokeDasharray = `${((d % LEVEL_EVERY) / LEVEL_EVERY) * 169.6} 170`;
   ui.speedLines.style.opacity = paused ? 0 : Math.max(0, Math.min(0.8, (kmh - 75) / 50));
@@ -1087,4 +1063,4 @@ function debugStep(n = 1, dt = 1 / 60) {
   for (let i = 0; i < n; i++) { if (ride) { if (!paused) ride.update(dt); updateHud(dt); } }
   if (ride) outline.render(ride.scene, ride.camera); else outline.render(scene, camera);
 }
-window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused, setMode, setWorld, setTab, pow, step: debugStep, renderer };
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused, setMode, setWorld, setTab, step: debugStep, renderer };

@@ -98,6 +98,8 @@ const SFX = {
     [72, 76, 79, 84].forEach((n, i) => tone({ type: 'square', f: note(n), dur: 0.16, vol: 0.08, at: 0.1 + i * 0.07, filter: 3000 }));
   },
   count: () => tone({ type: 'square', f: note(69), dur: 0.22, vol: 0.12, filter: 2400 }),
+  tick: ({ last = 5 } = {}) => tone({ type: 'square', f: note(88 - last), dur: 0.12, vol: 0.13, filter: 3000 }),
+  timeUp: () => { tone({ type: 'sawtooth', f: 180, to: 110, dur: 0.9, vol: 0.18, filter: 1400 }); tone({ type: 'square', f: 120, to: 80, dur: 0.9, vol: 0.12, filter: 900 }); },
   go: () => [81, 85, 88].forEach(n => tone({ type: 'sawtooth', f: note(n), dur: 0.55, vol: 0.07, filter: 3500 })),
   jump: () => { tone({ type: 'triangle', f: 180, to: 720, dur: 0.22, vol: 0.22 }); tone({ type: 'sine', f: 360, to: 1100, dur: 0.16, vol: 0.06, at: 0.02 }); },
   land: ({ hard = 0.5 } = {}) => {

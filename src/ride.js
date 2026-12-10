@@ -135,18 +135,11 @@ export function cruiseSpeed(d) {
 export const LEVEL_EVERY = 200;
 export const levelAt = d => 1 + Math.floor(Math.max(0, d) / LEVEL_EVERY);
 
-// Milestones: 50, 100, 250, 500, 750, 1000 m, then every 500 m.
-const FIXED_MILESTONES = [50, 100, 250, 500, 750, 1000];
-export function nextMilestone(d) {
-  for (const m of FIXED_MILESTONES) if (m > d) return m;
-  return Math.floor(d / 500) * 500 + 500;
-}
-export function previousMilestone(d) {
-  let prev = 0;
-  for (let m = nextMilestone(-1); m <= d; m = nextMilestone(m)) prev = m;
-  return prev;
-}
-const isMilestone = m => FIXED_MILESTONES.includes(m) || (m > 1000 && m % 500 === 0);
+// Checkpoints: an arch every 250 m. Reach the next one before the clock runs out!
+export const CHECKPOINT_EVERY = 250;
+export const nextMilestone = d => Math.max(0, Math.floor(d / CHECKPOINT_EVERY) + 1) * CHECKPOINT_EVERY;
+export const previousMilestone = d => Math.max(0, Math.floor(d / CHECKPOINT_EVERY)) * CHECKPOINT_EVERY;
+const isMilestone = m => m % CHECKPOINT_EVERY === 0;
 
 // ---------------------------------------------------------------------
 //  Textures drawn in code
@@ -407,7 +400,7 @@ export function createRide({
     }
   }
 
-  // ---------- distance signs (every 50 m) and milestone arches ----------
+  // ---------- distance signs (every 50 m) and checkpoint arches ----------
   let nextSignM = 50;
   function spawnSign(m) {
     const z = -m, cx = trackCenter(z), yaw = trackYaw(z);
@@ -487,7 +480,7 @@ export function createRide({
   }
   function spawnRow(z) {
     const d = -z;
-    // keep the milestone arches clear
+    // keep the checkpoint arches clear
     if (Math.abs(d - previousMilestone(d + 6)) < 6) return;
     const cx = trackCenter(z);
     // sometimes something runs or rolls right across the track as you get close
@@ -641,21 +634,26 @@ export function createRide({
   const popping = [];
   let nextGiftZ = -30;
   let giftCount = 0;
-  function spawnGiftLine(z) {
-    const n = 4 + Math.floor(Math.random() * 3);
-    const off = rand(-1, 1) * (HALF_WIDTH - 1.4);
-    const wiggle = Math.random() < 0.5 ? rand(1, 2.2) : 0;
+  // Gifts come one or two at a time. The lanes are dealt like cards, so they end up evenly spread over the track.
+  const GIFT_LANES = [-0.9, -0.45, 0, 0.45, 0.9];
+  let laneDeck = [];
+  function spawnGifts(z) {
+    if (!laneDeck.length) laneDeck = GIFT_LANES.slice().sort(() => Math.random() - 0.5);
+    const first = laneDeck.pop(), n = Math.random() < 0.5 ? 1 : 2;
+    const lanes = [first, ...GIFT_LANES.filter(l => l !== first)]; // if an obstacle is in the way: the next lane
     for (let i = 0; i < n; i++) {
       const gz = z - i * 2.3;
-      const gx = trackCenter(gz) + THREE.MathUtils.clamp(off + Math.sin(i * 0.9) * wiggle, -HALF_WIDTH + 1, HALF_WIDTH - 1);
-      // never inside an obstacle
-      if (obstacles.some(o => Math.abs(o.z - gz) < 2 && Math.abs(o.x - gx) < halfSize(o) + 0.9)) continue;
-      const g = buildGift();
-      const overCrack = cracks.some(c => gz < c.near + 1 && gz > c.far - 1);
-      g.position.set(gx, groundHeight(gx, gz) + (overCrack ? 1.5 : 0.6), gz);
-      g.userData.phase = Math.random() * 6;
-      world.add(g);
-      gifts.push(g);
+      for (const lane of lanes) {
+        const gx = trackCenter(gz) + lane * (HALF_WIDTH - 1.4);
+        if (obstacles.some(o => Math.abs(o.z - gz) < 2 && Math.abs(o.x - gx) < halfSize(o) + 0.9)) continue;
+        const g = buildGift();
+        const overCrack = cracks.some(c => gz < c.near + 1 && gz > c.far - 1);
+        g.position.set(gx, groundHeight(gx, gz) + (overCrack ? 1.5 : 0.6), gz);
+        g.userData.phase = Math.random() * 6;
+        world.add(g);
+        gifts.push(g);
+        break;
+      }
     }
   }
   // Hearts: an extra life in Duo, now and then
@@ -682,7 +680,7 @@ export function createRide({
     g.userData.pop = 0;
     popping.push(g);
     if (g.userData.kind === 'heart') {
-      if (lives <= 0) return; // too late!
+      if (isOver()) return; // too late!
       lives++;
       onEvent?.('heart', { by: pl.id, lives });
       return;
@@ -707,9 +705,9 @@ export function createRide({
         if (pl.crashed) continue;
         const dx = g.position.x - pl.x, dz = g.position.z - pl.z;
         const dist = Math.hypot(dx, dz);
-        // the hamster pulls in gifts from far away
-        if (pl.ability === 'magnet' && dist < 7 && dz < 2) {
-          const k = Math.min(1, dt * (5 + (7 - dist)));
+        // the hamster pulls in gifts that are close by
+        if (pl.ability === 'magnet' && dist < 3.5 && dz < 2) {
+          const k = Math.min(1, dt * (6 - dist / 2));
           g.position.x -= dx * k; g.position.z -= dz * k;
           g.position.y += (pl.alt + 0.6 - g.position.y) * k;
         }
@@ -927,6 +925,34 @@ export function createRide({
   let jumps = 0, bounces = 0;
   let warnedOnce = false;
 
+  // ---------- the clock ----------
+  // Each stretch gets about 25% more time than these sleds need at normal speed (and at least 3 seconds extra).
+  const pace = Math.min(...players.map(p => p.cfg.topSpeed * p.mods.speed));
+  function legTime(from) {
+    let t = from === 0 ? 1.5 : 0; // getting up to speed
+    for (let d = from; d < from + CHECKPOINT_EVERY; d += 10) t += 10 / (cruiseSpeed(d) * pace);
+    return Math.ceil(Math.max(t * 1.25, t + 3));
+  }
+  let nextCheckpoint = CHECKPOINT_EVERY;
+  let timeLeft = legTime(0);
+  let timeUp = null; // seconds since the clock ran out
+  const isOver = () => lives <= 0 || timeUp !== null;
+  function updateClock(dt) {
+    if (timeUp !== null) { timeUp += dt; return; }
+    if (lives <= 0) return;
+    const d = -Math.min(...players.map(p => p.z));
+    timeLeft = Math.max(0, timeLeft - dt);
+    if (d >= nextCheckpoint) {
+      timeLeft = legTime(nextCheckpoint);
+      onEvent?.('checkpoint', { meters: nextCheckpoint, seconds: timeLeft });
+      nextCheckpoint += CHECKPOINT_EVERY;
+    } else if (timeLeft <= 0) {
+      timeUp = 0;
+      finalDistance = Math.floor(d);
+      onEvent?.('timeUp', {});
+    }
+  }
+
   function crash(pl, pit = null) {
     if (pl.crashed || pl.invuln > 0) return;
     if (pl.shield) { // the bathtub shrugs off one crash
@@ -1001,7 +1027,7 @@ export function createRide({
       nextObstacleZ -= rowGap(Math.max(d, -nextObstacleZ));
     }
     while (-nextSignM > frontZ - 170) { spawnSign(nextSignM); nextSignM += 50; }
-    while (nextGiftZ > frontZ - 120) { spawnGiftLine(nextGiftZ); nextGiftZ -= rand(24, 42); }
+    while (nextGiftZ > frontZ - 120) { spawnGifts(nextGiftZ); nextGiftZ -= rand(23, 28); }
     while (mode === 'duo' && nextHeartD < d + 115) nextHeartD += spawnHeart(nextHeartD) ? rand(110, 180) : 6;
     // Scenery never moves: work out its place once, instead of every frame (saves a lot of time)
     for (let i = decor.length - 1; i >= 0 && !decor[i].userData.frozen; i--) {
@@ -1319,8 +1345,13 @@ export function createRide({
       }
       for (const pl of players) {
         if (pl.crashed) stepCrashed(pl, dt);
-        else if (lives > 0) stepPlayer(pl, dt, dist, bias.get(pl) || 0);
-        else { pl.speed *= Math.exp(-dt * 2.5); pl.z -= pl.speed * dt; pl.alt = groundHeight(pl.x, pl.z); } // game over: glide to a stop
+        else if (!isOver()) stepPlayer(pl, dt, dist, bias.get(pl) || 0);
+        else { // game over: glide to a stop (and come down first, if it was in the air)
+          pl.speed *= Math.exp(-dt * 2.5); pl.z -= pl.speed * dt;
+          const gh = groundHeight(pl.x, pl.z);
+          if (pl.airborne) { pl.vy -= GRAVITY * dt; pl.alt += pl.vy * dt; }
+          if (!pl.airborne || pl.alt <= gh) { pl.alt = gh; pl.airborne = false; }
+        }
       }
       // Hard limit: never more than DUO_MAX_GAP apart
       if (mode === 'duo' && active.length === 2) {
@@ -1335,12 +1366,13 @@ export function createRide({
         }
       }
       for (const pl of players) {
-        if (pl.crashed && lives > 0 && pl.crashTime > 1.3) respawn(pl);
+        if (pl.crashed && !isOver() && pl.crashTime > 1.3) respawn(pl);
       }
-      if (lives <= 0 && !gameOverReported && players.some(p => p.crashed && p.crashTime > 1.5)) {
+      updateClock(dt);
+      if (!gameOverReported && (timeUp > 1.6 || (lives <= 0 && players.some(p => p.crashed && p.crashTime > 1.5)))) {
         gameOverReported = true;
         const distance = finalDistance ?? Math.floor(-Math.min(...players.map(p => p.z)));
-        onGameOver?.({ distance, topSpeed: Math.round(topSpeed * 3.6), jumps, gifts: giftCount, level: levelAt(distance) });
+        onGameOver?.({ distance, topSpeed: Math.round(topSpeed * 3.6), jumps, gifts: giftCount, level: levelAt(distance), timeUp: timeUp !== null });
       }
     }
 
@@ -1426,7 +1458,8 @@ export function createRide({
     get shields() { return players.filter(p => p.shield).length; },
     get onPatch() { return players.some(p => p.onPatch && !p.crashed); },
     get grounded() { return players.some(p => !p.airborne && !p.crashed); },
-    get running() { return countdown <= 0 && lives > 0; },
+    get running() { return countdown <= 0 && !isOver(); },
+    get timeLeft() { return timeLeft; },
     sleds: players.map(p => p.sledDef),
     skipIntro,
     get introAct() { return introOn ? intro.act : null; },

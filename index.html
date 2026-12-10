@@ -182,6 +182,7 @@
         <div class="nextbar"><span id="nextfill"></span></div>
         <span class="next-label"><span data-i18n="next">next</span> <b id="next">50</b> m</span>
       </div>
+      <div class="timer" id="timer"><span>⏱️</span><b id="timer-num">0</b></div>
     </div>
 
     <div class="hud-right">
@@ -209,7 +210,6 @@
   <div id="skip-intro" data-i18n="skipIntro">Press any key to skip</div>
   <div id="countdown" class="ride-only"></div>
   <div id="toasts" class="ride-only"></div>
-  <div id="pow" class="ride-only"></div>
   <div id="patch-warning" class="ride-only"></div>
   <div id="confetti"></div>
 
@@ -246,12 +246,11 @@
         <div class="gift-big go-gift" id="go-gift-chip">
           <span class="gift-icon">🎁</span>
           <b id="go-gifts">0</b>
-          <small class="gift-rec"><span data-i18n="best">Best</span> <span id="go-gift-rec">0</span></small>
         </div>
       </div>
       <div class="go-records">
-        <p id="go-best" class="go-best"></p>
-        <p id="go-gift-best" class="go-best"></p>
+        <div class="go-rec" id="go-rec-dist"><i>🏆</i><p><span></span><b><em id="go-best">0</em> <small>m</small></b></p></div>
+        <div class="go-rec gifts" id="go-rec-gifts"><i>🎁</i><p><span></span><b><em id="go-gift-best">0</em></b></p></div>
       </div>
       <div class="go-stats">
         <div><span data-i18n="topSpeed">Top speed</span><b id="go-speed">0</b><small>km/h</small></div>

@@ -547,7 +547,7 @@ export function buildDistanceSign(meters) {
 // ---------------------------------------------------------------------
 //  Gifts to collect
 // ---------------------------------------------------------------------
-const GIFT_COLORS = [[0xff4f7b, 0xffe066], [0x3d8bff, 0xffffff], [0x22c38e, 0xff5a5a], [0xa56bff, 0xffd23f], [0xffa41c, 0x3d8bff]];
+const GIFT_COLORS = [[0xff9a1f, 0xe3203a]]; // orange with a red ribbon, like the icon on the screen
 const giftProtos = [];
 // A soft glowing rim, brightest at the edges: makes a see-through glass bubble
 function glassMaterial(color) {
