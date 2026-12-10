@@ -9,11 +9,15 @@ import { createNameplate, PLATE_FONT } from './nameplate.js';
 import { WORLD_LIST, worldById, skyTexture } from './worlds.js';
 import { SLEDS, sledById, ABILITIES, pips, fit } from './sleds.js';
 import { sound } from './sound.js';
+import { createTitle } from './title.js';
+import { applyPose, createIdler } from './idle.js';
 import { t, list, lang, setLang, applyStatic, worldText, sledText, abilityLabel } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const load = (key, fallback) => { try { return { ...fallback, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return { ...fallback }; } };
 const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+
+let title = null; // the title screen, while it's showing
 
 // ---------- renderer, scene, camera ----------
 const canvas = $('scene');
@@ -328,7 +332,7 @@ function showName(id) {
   refreshFront();
   refreshSledPicker();
 }
-const actions = { dad: 0, emmy: 0 }; // time left in the hello-animation
+const idlers = { dad: createIdler(false, 1.5), emmy: createIdler(true, 3.5) }; // they take turns making a little move
 
 document.querySelectorAll('.card').forEach(card => {
   const id = card.dataset.character;
@@ -342,7 +346,7 @@ document.querySelectorAll('.card').forEach(card => {
   card.addEventListener('click', e => {
     if (mode === 'solo') selectRider(id);
     if (mode === 'duo') { duoTarget = id; refreshSledPicker(); }
-    if (e.target !== input) { actions[id] = 1.6; sound.play('click'); } // wave hello
+    if (e.target !== input) { idlers[id].start('wave'); sound.play('click'); } // wave hello
   });
   // Cards tilt toward the mouse, with a shine that follows it
   card.addEventListener('pointermove', e => {
@@ -873,7 +877,6 @@ function showLanguage() {
 $('toggle-lang').addEventListener('click', () => { sound.play('click'); setLang(lang === 'nl' ? 'en' : 'nl'); showLanguage(); });
 applyStatic();
 $('lang-code').textContent = lang.toUpperCase();
-sound.music('menu'); // starts after the first click or key press (browsers require that)
 const PRESSABLE = '.btn, #start, .mode, .tab, .world-tile, .sled-tile, .card, .for-chip, .round-btn';
 document.addEventListener('pointerover', e => {
   const el = e.target.closest?.(PRESSABLE);
@@ -902,27 +905,26 @@ window.addEventListener('keydown', e => {
 
 // ---------- menu animation ----------
 const tagPoint = new THREE.Vector3();
+const facing = { dad: 0.15, emmy: -0.2 }; // which way they're turned
 const clock = new THREE.Clock();
 
 function animateCharacter(ch, id, t, dt) {
-  const { body, head, armL, armR, ponySegments } = ch.userData;
+  const { body, ponySegments } = ch.userData;
   const phase = id === 'dad' ? 0 : 1.3;
-  // Idle: gentle breathing and looking around
-  body.scale.y = 1 + Math.sin(t * 2 + phase) * 0.008;
-  head.rotation.y = Math.sin(t * 0.6 + phase) * 0.25;
-  head.rotation.z = Math.sin(t * 0.9 + phase) * 0.03;
-  armL.rotation.x = Math.sin(t * 1.5 + phase) * 0.06;
-  armR.rotation.x = -Math.sin(t * 1.5 + phase) * 0.06;
-  armR.rotation.z = 0.12;
-  body.position.y = 0;
-  // Hello animation: a little hop and a wave
-  if (actions[id] > 0) {
-    actions[id] = Math.max(0, actions[id] - dt);
-    const p = 1.6 - actions[id];
-    if (p < 0.45) body.position.y = Math.sin((p / 0.45) * Math.PI) * (id === 'emmy' ? 0.22 : 0.14);
-    armR.rotation.z = 2.6 + Math.sin(p * 14) * 0.35; // arm up, waving
-    head.rotation.y *= 0.3;
+  // They keep facing the camera while it circles around by itself; not while you drag it
+  if (controls.autoRotate) {
+    const want = Math.atan2(camera.position.x - ch.position.x, camera.position.z - ch.position.z);
+    const diff = Math.atan2(Math.sin(want - facing[id]), Math.cos(want - facing[id])); // the short way round
+    facing[id] += diff * Math.min(1, dt * 4);
   }
+  // Standing still: looking around a little. On top of that: a move every few seconds
+  const p = idlers[id].update(dt, {
+    headY: Math.sin(t * 0.6 + phase) * 0.12, headZ: Math.sin(t * 0.9 + phase) * 0.03,
+    armLx: Math.sin(t * 1.5 + phase) * 0.06, armRx: -Math.sin(t * 1.5 + phase) * 0.06, armLz: -0.12, armRz: 0.12,
+  });
+  applyPose(ch, p);
+  ch.rotation.y = facing[id] + (p.turn ?? 0);
+  body.scale.y *= 1 + Math.sin(t * 2 + phase) * 0.008; // breathing
   // Blink every few seconds (the two characters blink at different moments)
   const blinkCycle = (t + phase * 2.1) % (id === 'dad' ? 4.2 : 3.4);
   ch.userData.eyes.forEach(e => { e.scale.y = blinkCycle < 0.12 ? 0.1 : 1; });
@@ -939,6 +941,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (title) title.camera.aspect = w / h;
   if (ride) { ride.camera.aspect = w / h; ride.camera.updateProjectionMatrix(); }
 }
 // Shrink the start button's big text until it fits (Dutch is longer than English)
@@ -987,6 +990,12 @@ function loop() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
+  if (title) {
+    title.update(dt);
+    if (title) outline.render(title.scene, title.camera);
+    requestAnimationFrame(loop);
+    return;
+  }
   if (ride) {
     if (!paused) ride.update(dt);
     updateHud(dt);
@@ -1042,6 +1051,59 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
+// ---------- full screen ----------
+// Browsers only allow this after a click or a key press, so it happens on the title screen.
+function goFullscreen() {
+  if (document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+    .then(() => navigator.keyboard?.lock?.(['Escape'])) // Esc stays the game's menu key (hold it to leave full screen)
+    .catch(() => {});                                     // not allowed here: just play in the window
+}
+$('toggle-full').addEventListener('click', () => { sound.play('click'); if (document.fullscreenElement) document.exitFullscreen(); else goFullscreen(); });
+
+// ---------- the title screen ----------
+function endTitle() {
+  if (!title) return;
+  title.dispose();
+  title = null;
+  window.removeEventListener('keydown', titleKey, true);
+  $('title').remove();
+  document.body.classList.remove('titling');
+  sound.music('menu');
+  resize(); moveIndicator(); fitStartLabel();
+}
+function titlePress() {
+  if (!title) return;
+  if (!title.playing) {
+    goFullscreen();
+    $('title').className = 'play';
+    title.start();
+  } else if (title.time > 0.5) title.skip();
+}
+function titleKey(e) {
+  if (/^F\d+$/.test(e.key) || ['Control', 'Alt', 'Shift', 'Meta', 'Tab'].includes(e.key) || e.ctrlKey || e.altKey || e.metaKey) return;
+  e.preventDefault();
+  e.stopPropagation(); // this key is only for the title screen
+  if (!e.repeat) titlePress();
+}
+function slam() { // the landing: letters smash in, snow splats against the screen
+  $('title').classList.add('slam');
+  for (let i = 0; i < 16; i++) {
+    const s = document.createElement('i'), left = Math.random() < 0.5;
+    s.style.left = `${left ? Math.random() * 28 : 72 + Math.random() * 28}%`;
+    s.style.top = `${30 + Math.random() * 65}%`;
+    s.style.setProperty('--s', `${4 + Math.random() * 9}vmin`);
+    s.style.animationDelay = `${Math.random() * 0.15}s`;
+    $('title').querySelector('.t-splats').appendChild(s);
+  }
+}
+$('title').querySelectorAll('.t-logo span').forEach(w => {
+  w.innerHTML = [...w.textContent].map((c, i) => `<b style="--i:${i + Number(w.dataset.from)}">${c}</b>`).join('');
+});
+title = createTitle({ onSound: n => sound.play(n), onSlam: slam, onEnd: endTitle });
+window.addEventListener('keydown', titleKey, true);
+$('title').addEventListener('click', titlePress);
+
 // ---------- start ----------
 buildWorldTiles();
 buildSledTiles();
@@ -1054,8 +1116,10 @@ resize();
 loop();
 document.fonts?.ready.then(() => { moveIndicator(); fitStartLabel(); });
 
-// Stop the slow camera spin while the player is dragging
-controls.addEventListener('start', () => { controls.autoRotate = false; });
+// The slow camera spin stops while the player is dragging, and goes on a few seconds later
+let spinAgain = 0;
+controls.addEventListener('start', () => { controls.autoRotate = false; clearTimeout(spinAgain); });
+controls.addEventListener('end', () => { clearTimeout(spinAgain); spinAgain = setTimeout(() => { controls.autoRotate = true; }, 4000); });
 
 // Expose for quick debugging in the browser console.
 // step(n) moves the game n frames forward by hand (handy when the page runs in a hidden tab).
@@ -1063,4 +1127,4 @@ function debugStep(n = 1, dt = 1 / 60) {
   for (let i = 0; i < n; i++) { if (ride) { if (!paused) ride.update(dt); updateHud(dt); } }
   if (ride) outline.render(ride.scene, ride.camera); else outline.render(scene, camera);
 }
-window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused, setMode, setWorld, setTab, step: debugStep, renderer };
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, get title() { return title; }, idlers, setPaused, setMode, setWorld, setTab, step: debugStep, renderer };

@@ -100,6 +100,10 @@ const SFX = {
   count: () => tone({ type: 'square', f: note(69), dur: 0.22, vol: 0.12, filter: 2400 }),
   tick: ({ last = 5 } = {}) => tone({ type: 'square', f: note(88 - last), dur: 0.12, vol: 0.13, filter: 3000 }),
   timeUp: () => { tone({ type: 'sawtooth', f: 180, to: 110, dur: 0.9, vol: 0.18, filter: 1400 }); tone({ type: 'square', f: 120, to: 80, dur: 0.9, vol: 0.12, filter: 900 }); },
+  titleGo: () => { noise({ dur: 1.6, vol: 0.35, type: 'bandpass', f: 250, to: 3800, q: 1, attack: 0.9 }); tone({ type: 'sawtooth', f: 55, to: 240, dur: 1.5, vol: 0.14, attack: 0.5, filter: 1400 }); },
+  slowmo: () => { tone({ type: 'sine', f: 900, to: 160, dur: 1.1, vol: 0.12, vibrato: 10 }); noise({ dur: 1.2, vol: 0.12, type: 'bandpass', f: 1600, to: 200, q: 2 }); },
+  boom: () => { noise({ dur: 1.1, vol: 0.6, f: 1600, to: 60 }); tone({ type: 'sine', f: 120, to: 28, dur: 0.9, vol: 0.5 }); },
+  firework: () => { noise({ dur: 0.25, vol: 0.16, f: 1800, to: 200 }); noise({ dur: 0.7, vol: 0.06, type: 'highpass', f: 5000, at: 0.12 }); },
   go: () => [81, 85, 88].forEach(n => tone({ type: 'sawtooth', f: note(n), dur: 0.55, vol: 0.07, filter: 3500 })),
   jump: () => { tone({ type: 'triangle', f: 180, to: 720, dur: 0.22, vol: 0.22 }); tone({ type: 'sine', f: 360, to: 1100, dur: 0.16, vol: 0.06, at: 0.02 }); },
   land: ({ hard = 0.5 } = {}) => {

@@ -20,12 +20,21 @@
     }
   </script>
 </head>
-<body class="screen-menu" data-mode="solo" data-world="snow">
+<body class="screen-menu titling" data-mode="solo" data-world="snow">
   <canvas id="scene"></canvas>
   <div class="vignette"></div>
   <div class="scrim menu-only"></div>
   <div id="speedlines" class="ride-only"></div>
   <div id="flash"></div>
+
+  <!-- ================= Title screen ================= -->
+  <div id="title" class="gate">
+    <div class="t-lines"></div>
+    <div class="t-rays"></div>
+    <div class="t-logo"><span class="l1" data-from="0">SLIDE</span><span class="l2" data-from="5">RUSH!</span></div>
+    <p class="t-press" data-i18n="pressStart">Press any key to start</p>
+    <div class="t-splats"></div>
+  </div>
 
   <!-- ================= Top bar ================= -->
   <header class="topbar">
@@ -59,6 +68,7 @@
       <div class="sound-toggles">
         <button class="round-btn" id="toggle-sfx" data-i18n-title="sfxTitle">🔊</button>
         <button class="round-btn" id="toggle-music" data-i18n-title="musicTitle">🎵</button>
+        <button class="round-btn" id="toggle-full" data-i18n-title="fullTitle">⛶</button>
         <button class="round-btn lang-btn" id="toggle-lang" data-i18n-title="langTitle"><span id="lang-code">NL</span></button>
       </div>
       <div class="wallet menu-only" data-i18n-title="walletTitle">

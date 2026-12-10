@@ -5,6 +5,7 @@ export let lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'nl';
 
 const STR = {
   en: {
+    pressStart: 'Press any key to start', fullTitle: 'Full screen on/off',
     single: 'Single', duo: 'Duo', together: 'Together',
     world: 'World', sled: 'Sled', gifts: 'gifts', gameMode: 'Game mode',
     sfxTitle: 'Sound effects on/off', musicTitle: 'Music on/off', langTitle: 'Taal: Nederlands', walletTitle: 'Gifts collected in all your rides',
@@ -30,6 +31,7 @@ const STR = {
     dadAria: "Dad's name", emmyAria: "Daughter's name",
   },
   nl: {
+    pressStart: 'Druk op een toets om te beginnen', fullTitle: 'Volledig scherm aan/uit',
     single: 'Solo', duo: 'Duo', together: 'Samen',
     world: 'Wereld', sled: 'Slee', gifts: 'cadeaus', gameMode: 'Spelmodus',
     sfxTitle: 'Geluidseffecten aan/uit', musicTitle: 'Muziek aan/uit', langTitle: 'Language: English', walletTitle: 'Cadeaus verzameld in al je ritten',

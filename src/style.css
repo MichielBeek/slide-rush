@@ -846,3 +846,53 @@ body[data-world="moon"] #patch-warning { background: linear-gradient(180deg, #a9
   opacity: 0; transition: opacity 0.3s;
 }
 .intro #skip-intro { opacity: 1; transition-delay: 0.6s; }
+
+/* ---------------- Title screen ---------------- */
+body.titling > *:not(#scene):not(#title):not(script) { display: none !important; }
+#title { position: fixed; inset: 0; z-index: 30; overflow: hidden; cursor: pointer; user-select: none; }
+#title > * { position: absolute; pointer-events: none; }
+.t-logo {
+  left: 0; right: 0; top: 5vh; display: flex; justify-content: center; align-items: baseline; gap: 0.28em; white-space: nowrap;
+  font: 400 min(13vw, 30vh)/1 var(--title); transform: rotate(-3deg);
+}
+.t-logo span { display: inline-flex; }
+.t-logo .l1 { color: #fff; }
+.t-logo .l2 { color: var(--yellow); }
+.t-logo b { font-weight: 400; display: inline-block; text-shadow: var(--outline-text), 0 0.17em 0 var(--violet), 0.02em 0.2em 0 var(--ink), -0.02em 0.2em 0 var(--ink); }
+#title.gate .t-logo b { animation: t-bob 1.6s ease-in-out calc(var(--i) * 0.09s) infinite; }
+@keyframes t-bob { 50% { transform: translateY(-0.07em) rotate(2deg); } }
+#title.play .t-logo b { animation: t-away 0.35s ease-in calc(var(--i) * 0.02s) both; }
+@keyframes t-away { to { transform: translateY(-2em) scale(1.6) rotate(25deg); opacity: 0; } }
+#title.slam .t-logo b { animation: t-slam 0.3s cubic-bezier(0.3, 0, 0.6, 1) calc(var(--i) * 0.05s) both, t-boing 0.5s ease-out calc(var(--i) * 0.05s + 0.3s); }
+@keyframes t-slam { from { transform: scale(7) rotate(40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes t-boing { 0% { transform: scale(1.3, 0.65); } 35% { transform: scale(0.85, 1.22) translateY(-0.08em); } 65% { transform: scale(1.08, 0.93); } 100% { transform: none; } }
+.t-press {
+  left: 50%; bottom: 8vh; transform: translateX(-50%); white-space: nowrap; padding: 0.7rem 1.8rem 0.6rem; border-radius: 999px;
+  font: 400 min(2rem, 4.5vw) var(--title); color: var(--ink); background: var(--yellow); border: var(--line) solid var(--ink); box-shadow: var(--block), var(--bevel);
+  animation: t-press 0.9s ease-in-out infinite;
+}
+@keyframes t-press { 50% { transform: translateX(-50%) scale(1.07); } }
+#title:not(.gate) .t-press { display: none; }
+.t-rays {
+  left: 50%; top: 16vh; width: 220vmax; height: 220vmax; margin: -110vmax; opacity: 0; mix-blend-mode: screen;
+  background: repeating-conic-gradient(rgba(255, 210, 90, 0.55) 0 8deg, transparent 8deg 20deg);
+  -webkit-mask: radial-gradient(#000, transparent 18%); mask: radial-gradient(#000, transparent 18%);
+}
+#title.slam .t-rays { animation: t-rays 2s linear both; }
+@keyframes t-rays { 0% { opacity: 0; transform: none; } 15% { opacity: 0.8; } 100% { opacity: 0.6; transform: rotate(40deg); } }
+.t-lines { /* speed lines at the edges while they race towards you */
+  inset: -20%; opacity: 0;
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.7) 0 0.5deg, transparent 0.5deg 5deg, rgba(255, 255, 255, 0.5) 5deg 5.3deg, transparent 5.3deg 9deg);
+  -webkit-mask: radial-gradient(transparent 38%, #000 70%); mask: radial-gradient(transparent 38%, #000 70%);
+}
+#title.play .t-lines { animation: t-lines 1.7s linear both; }
+@keyframes t-lines { 0% { opacity: 0; transform: none; } 40% { opacity: 0.6; transform: rotate(3deg) scale(1.1); } 60% { transform: rotate(-3deg); } 85% { opacity: 0.8; transform: rotate(2deg) scale(1.15); } 100% { opacity: 0; } }
+#title.slam::after { content: ""; position: absolute; inset: 0; background: #fff; animation: t-flash 0.45s ease-out both; }
+@keyframes t-flash { from { opacity: 0.95; } to { opacity: 0; } }
+.t-splats { inset: 0; }
+.t-splats i {
+  position: absolute; width: var(--s); height: var(--s); border-radius: 47% 53% 60% 40% / 55% 45% 52% 48%; margin: calc(var(--s) / -2);
+  background: radial-gradient(circle at 40% 35%, #fff 45%, #dfe9ff); box-shadow: inset -0.3vmin -0.4vmin 0 rgba(90, 120, 200, 0.25);
+  animation: t-splat 1.6s ease-in both;
+}
+@keyframes t-splat { 0% { transform: scale(0); } 10% { transform: scale(1.25, 0.9); } 18% { transform: none; opacity: 1; } 100% { transform: translateY(16vh) scale(0.8, 1.3); opacity: 0; } }
