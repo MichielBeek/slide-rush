@@ -132,17 +132,17 @@ function stubbleTexture(top, seed, skinColor) {
   const base = [skinColor >> 16, (skinColor >> 8) & 255, skinColor & 255], shadow = [34, 22, 15];
   const img = g.createImageData(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { // skin, with a dark shadow under the hairs
-    const k = (y * W + x) * 4, a = 0.78 * thick(x / W, 1 - y / H);
+    const k = (y * W + x) * 4, a = 0.36 * thick(x / W, 1 - y / H);
     for (let j = 0; j < 3; j++) img.data[k + j] = base[j] + (shadow[j] - base[j]) * a;
     img.data[k + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   g.lineCap = 'round';
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 5500; i++) {
     const x = rnd() * W * 0.53, y = H * (0.3 + rnd() * 0.7);
     if (rnd() > thick(x / W, 1 - y / H)) continue;
     g.strokeStyle = rnd() < 0.5 ? 'rgba(24,14,8,0.85)' : 'rgba(42,26,16,0.8)';
-    g.lineWidth = 1.1 + rnd();
+    g.lineWidth = 0.8 + rnd() * 0.7;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 2.5, y + 2 + rnd() * 3); g.stroke();
   }
   const t = new THREE.CanvasTexture(c);
