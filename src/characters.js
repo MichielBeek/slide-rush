@@ -127,36 +127,69 @@ function hand(side, y, r, skin) {
   return g;
 }
 
-// An arm hanging from a shoulder "pivot" so it can swing (waving, steering).
+// An arm hanging from a shoulder "pivot": shoulder → elbow → wrist.
+// The sleeve is two pieces that are equally thick at the elbow, so a straight arm looks like one piece.
 function arm(side, shoulder, { r, len, sleeve, cuff, skin, handR }) {
   const pivot = new THREE.Group();
   pivot.position.set(...shoulder);
+  pivot.rotation.order = 'XZY'; // y turns the arm around its own length
+  const elbowY = -len / 2 - r * 0.2, wristY = -len - r * 0.2 - r * 0.6, midR = r * 0.925;
   pivot.add(part(sphere(r * 1.08), sleeve)); // round shoulder
-  pivot.add(part(taper(r, r * 0.85, len), sleeve, { pos: [0, -len / 2 - r * 0.2, 0] }));
-  const wristY = -len - r * 0.2 - r * 0.6;
-  pivot.add(part(new THREE.TorusGeometry(r * 0.8, r * 0.28, 20, 48), cuff, { pos: [0, wristY + r * 0.15, 0], rot: [Math.PI / 2, 0, 0] }));
-  pivot.add(hand(side, wristY - handR * 0.75, handR, skin));
+  pivot.add(part(taper(r, midR, len / 2), sleeve, { pos: [0, -len / 4 - r * 0.2, 0] }));
+  const elbow = new THREE.Group();
+  elbow.position.y = elbowY;
+  pivot.add(elbow);
+  elbow.add(part(taper(midR, r * 0.85, len / 2), sleeve, { pos: [0, -len / 4, 0] }));
+  elbow.add(part(new THREE.TorusGeometry(r * 0.8, r * 0.28, 20, 48), cuff, { pos: [0, wristY + r * 0.15 - elbowY, 0], rot: [Math.PI / 2, 0, 0] }));
+  const wrist = new THREE.Group();
+  wrist.position.y = wristY - elbowY;
+  wrist.rotation.order = 'XZY';
+  elbow.add(wrist);
+  wrist.add(hand(side, -handR * 0.75, handR, skin));
   pivot.rotation.z = side * 0.12;
-  return pivot;
+  const bones = { upper: -elbowY, fore: elbowY - wristY, hand: handR * 0.75 };
+  return { pivot, elbow, wrist, bones };
 }
 
-// Moves leg/shoe meshes into two "hip joint" groups so the legs can bend (for sitting on a sled).
-// The character looks exactly the same while standing.
-function makeLegPivots(body, meshes, hipY, legX) {
-  const legs = {};
-  for (const s of [-1, 1]) {
-    const pivot = new THREE.Group();
-    pivot.position.set(s * legX, hipY, 0);
-    body.add(pivot);
-    legs[s] = pivot;
+// One leg as a chain: hip → knee → ankle → toes. toeZ, toeY = the ball of the foot, where the shoe bends.
+// put(level, mesh) takes a mesh placed as if standing, and hangs it on that joint.
+function leg(body, x, { hipY, kneeY, ankleY, toeY, toeZ }) {
+  const at = { hip: [x, hipY, 0], knee: [x, kneeY, 0], ankle: [x, ankleY, 0], toes: [x, toeY, toeZ] };
+  const joints = {};
+  let parent = body, from = [0, 0, 0];
+  for (const name of ['hip', 'knee', 'ankle', 'toes']) {
+    const g = joints[name] = new THREE.Group();
+    g.position.set(at[name][0] - from[0], at[name][1] - from[1], at[name][2] - from[2]);
+    parent.add(g);
+    parent = g; from = at[name];
   }
-  for (const m of meshes) {
-    const s = m.position.x < 0 ? -1 : 1;
-    m.position.x -= s * legX;
-    m.position.y -= hipY;
-    legs[s].add(m); // add() also removes it from body
+  const put = (level, mesh) => {
+    mesh.position.x -= at[level][0]; mesh.position.y -= at[level][1]; mesh.position.z -= at[level][2];
+    joints[level].add(mesh);
+  };
+  return { ...joints, put };
+}
+
+// The upper body gets its own "chest" group, so it can turn and lean apart from the hips.
+function makeChest(body, parts, waistY) {
+  const chest = new THREE.Group();
+  chest.position.y = waistY;
+  chest.rotation.order = 'YXZ';
+  for (const m of parts) { m.position.y -= waistY; chest.add(m); } // add() also removes it from body
+  body.add(chest);
+  return chest;
+}
+
+// All the joints by name, for posing (L = x below zero)
+function jointNames(arms, legs) {
+  const out = {};
+  for (const [i, side] of ['L', 'R'].entries()) {
+    Object.assign(out, {
+      ['arm' + side]: arms[i].pivot, ['elbow' + side]: arms[i].elbow, ['wrist' + side]: arms[i].wrist,
+      ['leg' + side]: legs[i].hip, ['knee' + side]: legs[i].knee, ['ankle' + side]: legs[i].ankle, ['toes' + side]: legs[i].toes,
+    });
   }
-  return { legL: legs[-1], legR: legs[1] };
+  return out;
 }
 
 // Short stubble hairs on the front half of a ball. top = how high up it grows (0 = bottom, 1 = top).
@@ -217,25 +250,27 @@ export function createDad() {
   const body = new THREE.Group();
   root.add(body);
 
-  let firstLegPart = body.children.length;
-  // ----- Black shoes (rounded, with sole and laces) -----
-  for (const s of [-1, 1]) {
-    body.add(part(roundBox(0.16, 0.11, 0.3, 0.05), shoe, { pos: [s * 0.12, 0.08, 0.045] }));
-    body.add(part(roundBox(0.17, 0.04, 0.31, 0.018), sole, { pos: [s * 0.12, 0.022, 0.045] }));
-    for (let i = 0; i < 3; i++) body.add(part(new THREE.BoxGeometry(0.07, 0.008, 0.012), lace, { pos: [s * 0.12, 0.137 - i * 0.004, 0.06 + i * 0.035], rot: [-0.25, 0, 0] }));
-  }
-
-  // ----- Grey sweatpants: tapered legs, bunched fabric, elastic cuffs -----
-  for (const s of [-1, 1]) {
-    body.add(part(taper(0.114, 0.092, 0.62), sweat, { pos: [s * 0.12, 0.56, 0] }));
-    body.add(part(new THREE.TorusGeometry(0.088, 0.03, 20, 48), sweatDark, { pos: [s * 0.12, 0.17, 0], rot: [Math.PI / 2, 0, 0] }));
-    body.add(part(new THREE.TorusGeometry(0.095, 0.021, 20, 48), sweat, { pos: [s * 0.12, 0.245, 0], rot: [Math.PI / 2, 0, 0] }));
-  }
-  const dadLegs = makeLegPivots(body, body.children.slice(firstLegPart), 0.9, 0.12);
+  const legs = [-1, 1].map(s => leg(body, s * 0.12, { hipY: 0.9, kneeY: 0.5, ankleY: 0.13, toeY: 0.02, toeZ: 0.11 }));
+  legs.forEach((L, i) => {
+    const x = (i ? 1 : -1) * 0.12;
+    // ----- Black shoes (rounded, with sole and laces): a back and a front part that overlap, so they can bend -----
+    L.put('ankle', part(roundBox(0.16, 0.11, 0.26, 0.05), shoe, { pos: [x, 0.08, 0.025] }));
+    L.put('toes', part(roundBox(0.16, 0.11, 0.145, 0.05), shoe, { pos: [x, 0.08, 0.1225] }));
+    L.put('ankle', part(roundBox(0.17, 0.04, 0.24, 0.018), sole, { pos: [x, 0.022, 0.01] }));
+    L.put('toes', part(roundBox(0.17, 0.04, 0.115, 0.018), sole, { pos: [x, 0.022, 0.1425] }));
+    for (let j = 0; j < 3; j++) L.put('ankle', part(new THREE.BoxGeometry(0.07, 0.008, 0.012), lace, { pos: [x, 0.137 - j * 0.004, 0.06 + j * 0.035], rot: [-0.25, 0, 0] }));
+    // ----- Grey sweatpants: thigh and shin, bunched fabric, elastic cuffs -----
+    L.put('hip', part(taper(0.114, 0.101, 0.37), sweat, { pos: [x, 0.685, 0] }));
+    L.put('knee', part(taper(0.101, 0.092, 0.25), sweat, { pos: [x, 0.375, 0] }));
+    L.put('knee', part(new THREE.TorusGeometry(0.088, 0.03, 20, 48), sweatDark, { pos: [x, 0.17, 0], rot: [Math.PI / 2, 0, 0] }));
+    L.put('knee', part(new THREE.TorusGeometry(0.095, 0.021, 20, 48), sweat, { pos: [x, 0.245, 0], rot: [Math.PI / 2, 0, 0] }));
+  });
   body.add(part(sphere(0.245), sweat, { pos: [0, 0.95, 0], scale: [1, 0.5, 0.7] })); // hips
 
   // ----- Black hoodie hem peeking out below the vest -----
   body.add(part(new THREE.CylinderGeometry(0.236, 0.23, 0.08, 40), hoodie, { pos: [0, 0.94, 0], scale: [1.1, 1, 0.78] }));
+
+  const firstUpper = body.children.length; // from here on it belongs to the chest
 
   // ----- Black puffer vest: quilted "puffs" are bumps in the body outline -----
   // A V-shape: slim waist, broad chest and shoulders (he works out)
@@ -265,9 +300,8 @@ export function createDad() {
 
   // ----- Arms in black hoodie sleeves -----
   const armOpts = { r: 0.092, len: 0.44, sleeve: hoodie, cuff: hoodie, skin, handR: 0.078 };
-  const armL = arm(-1, [-0.34, 1.52, 0], armOpts);
-  const armR = arm(1, [0.34, 1.52, 0], armOpts);
-  body.add(armL, armR);
+  const arms = [arm(-1, [-0.34, 1.52, 0], armOpts), arm(1, [0.34, 1.52, 0], armOpts)];
+  body.add(arms[0].pivot, arms[1].pivot);
 
   body.add(part(new THREE.CylinderGeometry(0.075, 0.08, 0.12, 20), skin, { pos: [0, 1.67, 0] })); // neck
 
@@ -304,7 +338,12 @@ export function createDad() {
   });
   head.add(mouth.group);
 
-  root.userData = { body, head, armL, armR, ...dadLegs, eyes, mouth, hipY: 0.9, legRadius: 0.114, height: 1.9, headTop: 1.97 };
+  const chest = makeChest(body, body.children.slice(firstUpper), 0.98);
+
+  root.userData = {
+    body, chest, head, ...jointNames(arms, legs), eyes, mouth, hipY: 0.9, legRadius: 0.114, height: 1.9, headTop: 1.97,
+    bones: { thigh: 0.4, shin: 0.37, ...arms[0].bones }, legX: 0.12, ankleY: 0.13, toeY: 0.02, toeZ: 0.11,
+  };
   return root;
 }
 
@@ -334,22 +373,24 @@ export function createEmmy() {
   const body = new THREE.Group();
   root.add(body);
 
-  let firstLegPart = body.children.length;
-  // ----- Pink sneakers with white soles and laces -----
-  for (const s of [-1, 1]) {
-    body.add(part(roundBox(0.094, 0.075, 0.19, 0.034), sneaker, { pos: [s * 0.068, 0.055, 0.03] }));
-    body.add(part(roundBox(0.1, 0.03, 0.2, 0.013), white, { pos: [s * 0.068, 0.016, 0.03] }));
-    body.add(part(roundBox(0.084, 0.04, 0.05, 0.018), white, { pos: [s * 0.068, 0.04, 0.105] })); // toe cap
-    for (let i = 0; i < 2; i++) body.add(part(new THREE.BoxGeometry(0.045, 0.006, 0.01), toon(0xffffff, { outline: false }), { pos: [s * 0.068, 0.094, 0.035 + i * 0.03], rot: [-0.3, 0, 0] }));
-  }
-
-  // ----- Light blue jeans with rolled-up cuffs -----
-  for (const s of [-1, 1]) {
-    body.add(part(taper(0.06, 0.052, 0.27), jeans, { pos: [s * 0.068, 0.27, 0] }));
-    body.add(part(new THREE.TorusGeometry(0.052, 0.018, 20, 48), jeansCuff, { pos: [s * 0.068, 0.105, 0], rot: [Math.PI / 2, 0, 0] }));
-  }
-  const emmyLegs = makeLegPivots(body, body.children.slice(firstLegPart), 0.45, 0.068);
+  const legs = [-1, 1].map(s => leg(body, s * 0.068, { hipY: 0.45, kneeY: 0.27, ankleY: 0.09, toeY: 0.015, toeZ: 0.07 }));
+  legs.forEach((L, i) => {
+    const x = (i ? 1 : -1) * 0.068;
+    // ----- Pink sneakers with white soles and laces: a back and a front part that overlap, so they can bend -----
+    L.put('ankle', part(roundBox(0.094, 0.075, 0.165, 0.034), sneaker, { pos: [x, 0.055, 0.0175] }));
+    L.put('toes', part(roundBox(0.094, 0.075, 0.095, 0.034), sneaker, { pos: [x, 0.055, 0.0775] }));
+    L.put('ankle', part(roundBox(0.1, 0.03, 0.155, 0.013), white, { pos: [x, 0.016, 0.0075] }));
+    L.put('toes', part(roundBox(0.1, 0.03, 0.075, 0.013), white, { pos: [x, 0.016, 0.0925] }));
+    L.put('toes', part(roundBox(0.084, 0.04, 0.05, 0.018), white, { pos: [x, 0.04, 0.105] })); // toe cap
+    for (let j = 0; j < 2; j++) L.put('ankle', part(new THREE.BoxGeometry(0.045, 0.006, 0.01), toon(0xffffff, { outline: false }), { pos: [x, 0.094, 0.035 + j * 0.03], rot: [-0.3, 0, 0] }));
+    // ----- Light blue jeans with rolled-up cuffs -----
+    L.put('hip', part(taper(0.06, 0.056, 0.135), jeans, { pos: [x, 0.3375, 0] }));
+    L.put('knee', part(taper(0.056, 0.052, 0.135), jeans, { pos: [x, 0.2025, 0] }));
+    L.put('knee', part(new THREE.TorusGeometry(0.052, 0.018, 20, 48), jeansCuff, { pos: [x, 0.105, 0], rot: [Math.PI / 2, 0, 0] }));
+  });
   body.add(part(sphere(0.135), jeans, { pos: [0, 0.475, 0], scale: [1, 0.55, 0.75] }));
+
+  const firstUpper = body.children.length; // from here on it belongs to the chest
 
   // ----- Pink long-sleeved top -----
   body.add(part(lathe([[0.001, 0.45], [0.126, 0.46], [0.12, 0.55], [0.126, 0.65], [0.122, 0.72], [0.092, 0.765], [0.05, 0.785], [0.001, 0.79]], 40), pink, { scale: [1.05, 1, 0.8] }));
@@ -366,9 +407,8 @@ export function createEmmy() {
 
   // ----- Arms in pink sleeves -----
   const armOpts = { r: 0.049, len: 0.19, sleeve: pink, cuff: pinkCuff, skin, handR: 0.045 };
-  const armL = arm(-1, [-0.158, 0.72, 0], armOpts);
-  const armR = arm(1, [0.158, 0.72, 0], armOpts);
-  body.add(armL, armR);
+  const arms = [arm(-1, [-0.158, 0.72, 0], armOpts), arm(1, [0.158, 0.72, 0], armOpts)];
+  body.add(arms[0].pivot, arms[1].pivot);
 
   body.add(part(new THREE.CylinderGeometry(0.045, 0.05, 0.07, 40), skin, { pos: [0, 0.79, 0] })); // neck
 
@@ -428,6 +468,11 @@ export function createEmmy() {
     parent = next;
   }
 
-  root.userData = { body, head, armL, armR, ...emmyLegs, eyes, ponySegments, mouth, hipY: 0.45, legRadius: 0.06, height: 1.2, headTop: 1.2 };
+  const chest = makeChest(body, body.children.slice(firstUpper), 0.48);
+
+  root.userData = {
+    body, chest, head, ...jointNames(arms, legs), eyes, ponySegments, mouth, hipY: 0.45, legRadius: 0.06, height: 1.2, headTop: 1.2,
+    bones: { thigh: 0.18, shin: 0.18, ...arms[0].bones }, legX: 0.068, ankleY: 0.09, toeY: 0.015, toeZ: 0.07,
+  };
   return root;
 }

@@ -49,12 +49,25 @@ const MOVES = {
 const REST = { big: 1, open: 1, wide: 1 }; // what these are when nothing happens
 const EVERY = 10; // seconds from one move to the next
 
+// Slides into the move and out again
+function blend(base, p, long, time) {
+  const e = ramp(0, 0.25, time) - ramp(long - 0.25, long, time), out = { ...base };
+  for (const k in p) out[k] = k === 'turn' || k === 'flip' ? p[k] : lerp(base[k] ?? (REST[k] ?? 0), p[k], e);
+  return out;
+}
+
 /** Keeps one character busy. update() gives the pose for this moment. */
 export function createIdler(small, firstAfter) {
   let wait = firstAfter, move = null, time = 0, bag = [], last = null;
   const start = name => { move = MOVES[name]; last = name; time = 0; wait = EVERY; };
   return {
     start,
+    /** The pose of a move at an exact moment (for testing). */
+    at(name, when, base) {
+      if (!MOVES[name]) return base;
+      const [long, pose] = MOVES[name];
+      return blend(base, pose(Math.min(when, long), small), long, when);
+    },
     moves: Object.keys(MOVES),
     get current() { return move ? last : null; },
     update(dt, base) {
@@ -68,10 +81,7 @@ export function createIdler(small, firstAfter) {
       time += dt;
       const [long, pose] = move;
       if (time >= long) { move = null; return base; }
-      const p = pose(time, small), e = ramp(0, 0.25, time) - ramp(long - 0.25, long, time); // slides into the move and out again
-      const out = { ...base };
-      for (const k in p) out[k] = k === 'turn' || k === 'flip' ? p[k] : lerp(base[k] ?? (REST[k] ?? 0), p[k], e);
-      return out;
+      return blend(base, pose(time, small), long, time);
     },
   };
 }

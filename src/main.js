@@ -961,13 +961,16 @@ const clock = new THREE.Clock();
 function animateCharacter(ch, id, t, dt) {
   const { body, ponySegments } = ch.userData;
   const phase = id === 'dad' ? 0 : 1.3;
+  // For testing: slideRush.freeze = { dad: ['dance', 1.2, yaw] } shows one exact moment
+  const f = window.slideRush?.freeze?.[id], now = f ? 0 : t;
   // Standing still: looking around a little. On top of that: a move every few seconds
-  const p = idlers[id].update(dt, {
-    headY: Math.sin(t * 0.6 + phase) * 0.12, headZ: Math.sin(t * 0.9 + phase) * 0.03,
-    armLx: Math.sin(t * 1.5 + phase) * 0.06, armRx: -Math.sin(t * 1.5 + phase) * 0.06, armLz: -0.12, armRz: 0.12,
-  });
+  const base = {
+    headY: Math.sin(now * 0.6 + phase) * 0.12, headZ: Math.sin(now * 0.9 + phase) * 0.03,
+    armLx: Math.sin(now * 1.5 + phase) * 0.06, armRx: -Math.sin(now * 1.5 + phase) * 0.06, armLz: -0.12, armRz: 0.12,
+  };
+  const p = f ? idlers[id].at(f[0], f[1], base) : idlers[id].update(dt, base);
   applyPose(ch, p);
-  ch.rotation.y = facing[id] + (p.turn ?? 0);
+  ch.rotation.y = f?.[2] ?? facing[id] + (p.turn ?? 0);
   body.scale.y *= 1 + Math.sin(t * 2 + phase) * 0.008; // breathing
   // Blink every few seconds (the two characters blink at different moments)
   const blinkCycle = (t + phase * 2.1) % (id === 'dad' ? 4.2 : 3.4);
