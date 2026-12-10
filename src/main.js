@@ -333,7 +333,7 @@ function showName(id) {
   refreshFront();
   refreshSledPicker();
 }
-const idlers = { dad: createIdler(false, 1.5), emmy: createIdler(true, 3.5) }; // they take turns making a little move
+const idlers = { dad: createIdler(false, 3), emmy: createIdler(true, 8) }; // they take turns making a little move
 
 document.querySelectorAll('.card').forEach(card => {
   const id = card.dataset.character;

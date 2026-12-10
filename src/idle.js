@@ -1,4 +1,4 @@
-// How Papa and Emmy stand, and the little moves they make in the menu (one every 4 seconds).
+// How Papa and Emmy stand, and the little moves they make in the menu (one every 10 seconds).
 import * as THREE from 'three';
 
 export const lerp = THREE.MathUtils.lerp;
@@ -43,7 +43,7 @@ const MOVES = {
   flip: [1.3, (t, small) => ({ flip: -ramp(0.25, 0.95, t) * Math.PI * 2, hop: hop(0.2, 1.0, t) * (small ? 0.6 : 0.5), ...both(-hop(0.1, 1.1, t) * 1.5, 0.4) })],
   robot: [2.4, t => { const e = Math.floor(t / 0.3) % 2 ? 1 : -1; return { armLx: e > 0 ? -1.57 : 0, armRx: e > 0 ? 0 : -1.57, armLz: -0.3, armRz: 0.3, headY: e * 0.55, roll: e * 0.05 }; }],
 };
-const EVERY = 4; // seconds from one move to the next
+const EVERY = 10; // seconds from one move to the next
 
 /** Keeps one character busy. update() gives the pose for this moment. */
 export function createIdler(small, firstAfter) {
