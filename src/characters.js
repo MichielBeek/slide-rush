@@ -59,13 +59,13 @@ function movingMouth({ faceZ, y: lip, w, h, curl, color, inside }) {
   return { group, pose };
 }
 
-const sphere = (r, w = 32, h = 22) => new THREE.SphereGeometry(r, w, h);
+const sphere = (r, w = 48, h = 34) => new THREE.SphereGeometry(r, w, h);
 const roundBox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 4, r);
 
 // A capsule that is thicker at the top than at the bottom (arms, legs, ponytail).
-function taper(rTop, rBottom, length, radial = 24) {
+function taper(rTop, rBottom, length, radial = 48) {
   const pts = [];
-  const steps = 8;
+  const steps = 16;
   for (let i = 0; i <= steps; i++) { // bottom round end
     const a = -Math.PI / 2 + (i / steps) * (Math.PI / 2);
     pts.push(new THREE.Vector2(Math.max(rBottom * Math.cos(a), 0.0001), -length / 2 + rBottom * Math.sin(a)));
@@ -78,7 +78,7 @@ function taper(rTop, rBottom, length, radial = 24) {
 }
 
 // A body shape made by spinning an outline (list of [radius, height]) around the vertical axis.
-function lathe(profile, radial = 40, phiStart = 0, phiLength = Math.PI * 2) {
+function lathe(profile, radial = 64, phiStart = 0, phiLength = Math.PI * 2) {
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), radial, phiStart, phiLength);
 }
 
@@ -122,7 +122,7 @@ function eye(x, y, z, size, { iris = 0x6b4226, big = false, lashes = false, side
 function hand(side, y, r, skin) {
   const g = new THREE.Group();
   g.add(part(sphere(r), skin, { scale: [0.85, 1.05, 0.65] }));
-  g.add(part(new THREE.CapsuleGeometry(r * 0.32, r * 0.55, 4, 10), skin, { pos: [-side * r * 0.6, r * 0.15, r * 0.35], rot: [0.4, 0, side * 0.7] }));
+  g.add(part(new THREE.CapsuleGeometry(r * 0.32, r * 0.55, 10, 24), skin, { pos: [-side * r * 0.6, r * 0.15, r * 0.35], rot: [0.4, 0, side * 0.7] }));
   g.position.y = y;
   return g;
 }
@@ -134,7 +134,7 @@ function arm(side, shoulder, { r, len, sleeve, cuff, skin, handR }) {
   pivot.add(part(sphere(r * 1.08), sleeve)); // round shoulder
   pivot.add(part(taper(r, r * 0.85, len), sleeve, { pos: [0, -len / 2 - r * 0.2, 0] }));
   const wristY = -len - r * 0.2 - r * 0.6;
-  pivot.add(part(new THREE.TorusGeometry(r * 0.8, r * 0.28, 10, 20), cuff, { pos: [0, wristY + r * 0.15, 0], rot: [Math.PI / 2, 0, 0] }));
+  pivot.add(part(new THREE.TorusGeometry(r * 0.8, r * 0.28, 20, 48), cuff, { pos: [0, wristY + r * 0.15, 0], rot: [Math.PI / 2, 0, 0] }));
   pivot.add(hand(side, wristY - handR * 0.75, handR, skin));
   pivot.rotation.z = side * 0.12;
   return pivot;
@@ -228,8 +228,8 @@ export function createDad() {
   // ----- Grey sweatpants: tapered legs, bunched fabric, elastic cuffs -----
   for (const s of [-1, 1]) {
     body.add(part(taper(0.114, 0.092, 0.62), sweat, { pos: [s * 0.12, 0.56, 0] }));
-    body.add(part(new THREE.TorusGeometry(0.088, 0.03, 12, 24), sweatDark, { pos: [s * 0.12, 0.17, 0], rot: [Math.PI / 2, 0, 0] }));
-    body.add(part(new THREE.TorusGeometry(0.095, 0.021, 12, 24), sweat, { pos: [s * 0.12, 0.245, 0], rot: [Math.PI / 2, 0, 0] }));
+    body.add(part(new THREE.TorusGeometry(0.088, 0.03, 20, 48), sweatDark, { pos: [s * 0.12, 0.17, 0], rot: [Math.PI / 2, 0, 0] }));
+    body.add(part(new THREE.TorusGeometry(0.095, 0.021, 20, 48), sweat, { pos: [s * 0.12, 0.245, 0], rot: [Math.PI / 2, 0, 0] }));
   }
   const dadLegs = makeLegPivots(body, body.children.slice(firstLegPart), 0.9, 0.12);
   body.add(part(sphere(0.245), sweat, { pos: [0, 0.95, 0], scale: [1, 0.5, 0.7] })); // hips
@@ -256,7 +256,7 @@ export function createDad() {
   body.add(part(new THREE.TorusGeometry(0.1, 0.028, 14, 32), vest, { pos: [0, 1.575, 0.005], rot: [Math.PI / 2, 0, 0], scale: [1.12, 0.95, 1] }));
 
   // Hood lying on the back + hoodie drawstrings
-  body.add(part(new THREE.TorusGeometry(0.15, 0.07, 14, 28, Math.PI), hoodie, { pos: [0, 1.6, -0.08], rot: [-Math.PI / 2 + 0.3, 0, 0], scale: [1.2, 1, 1] }));
+  body.add(part(new THREE.TorusGeometry(0.15, 0.07, 24, 56, Math.PI), hoodie, { pos: [0, 1.6, -0.08], rot: [-Math.PI / 2 + 0.3, 0, 0], scale: [1.2, 1, 1] }));
   body.add(part(sphere(0.13), hoodie, { pos: [0, 1.52, -0.21], scale: [1.35, 0.75, 0.6] }));
   for (const s of [-1, 1]) {
     body.add(part(new THREE.CylinderGeometry(0.006, 0.006, 0.17, 6), toon(0x55555c), { pos: [s * 0.05, 1.5, 0.232], rot: [-0.08, 0, s * 0.05] }));
@@ -277,7 +277,7 @@ export function createDad() {
   body.add(head);
   // The stubble is drawn on the skin itself, so the head and the jaw flow together without dark overlaps
   const stubbly = (top, seed) => toon(0xffffff, { map: stubbleTexture(top, seed, 0xf3c29e), outlineColor: new THREE.Color(0xf3c29e).multiplyScalar(0.28).getHex() });
-  head.add(part(sphere(0.17, 48, 36), stubbly(0.475, 3), { scale: [0.95, 1.08, 1.0] }));
+  head.add(part(sphere(0.17, 72, 54), stubbly(0.475, 3), { scale: [0.95, 1.08, 1.0] }));
   head.add(part(sphere(0.13, 48, 36), stubbly(0.66, 7), { pos: [0, -0.07, 0.02], scale: [1.05, 0.8, 1.0] })); // strong jaw
   for (const s of [-1, 1]) {
     head.add(part(sphere(0.048), skin, { pos: [s * 0.16, 0.0, -0.005], scale: [0.45, 1, 0.75] })); // ears
@@ -346,7 +346,7 @@ export function createEmmy() {
   // ----- Light blue jeans with rolled-up cuffs -----
   for (const s of [-1, 1]) {
     body.add(part(taper(0.06, 0.052, 0.27), jeans, { pos: [s * 0.068, 0.27, 0] }));
-    body.add(part(new THREE.TorusGeometry(0.052, 0.018, 10, 22), jeansCuff, { pos: [s * 0.068, 0.105, 0], rot: [Math.PI / 2, 0, 0] }));
+    body.add(part(new THREE.TorusGeometry(0.052, 0.018, 20, 48), jeansCuff, { pos: [s * 0.068, 0.105, 0], rot: [Math.PI / 2, 0, 0] }));
   }
   const emmyLegs = makeLegPivots(body, body.children.slice(firstLegPart), 0.45, 0.068);
   body.add(part(sphere(0.135), jeans, { pos: [0, 0.475, 0], scale: [1, 0.55, 0.75] }));
@@ -370,13 +370,13 @@ export function createEmmy() {
   const armR = arm(1, [0.158, 0.72, 0], armOpts);
   body.add(armL, armR);
 
-  body.add(part(new THREE.CylinderGeometry(0.045, 0.05, 0.07, 16), skin, { pos: [0, 0.79, 0] })); // neck
+  body.add(part(new THREE.CylinderGeometry(0.045, 0.05, 0.07, 40), skin, { pos: [0, 0.79, 0] })); // neck
 
   // ----- Head (big for a cute look) -----
   const head = new THREE.Group();
   head.position.set(0, 0.965, 0);
   body.add(head);
-  head.add(part(sphere(0.17, 40, 30), skin, { scale: [1.02, 0.97, 0.96] }));
+  head.add(part(sphere(0.17, 72, 54), skin, { scale: [1.02, 0.97, 0.96] }));
   for (const s of [-1, 1]) head.add(part(sphere(0.036), skin, { pos: [s * 0.17, -0.015, 0], scale: [0.45, 1, 0.75] }));
 
   // Big sparkly eyes with lashes
@@ -400,13 +400,13 @@ export function createEmmy() {
   head.add(mouth.group);
 
   // Hair: cap on top, the back of the head, and a soft side-swept fringe
-  head.add(part(new THREE.SphereGeometry(0.18, 40, 18, 0, Math.PI * 2, 0, Math.PI * 0.37), hair, { scale: [1.01, 0.98, 0.97] }));
-  head.add(part(new THREE.SphereGeometry(0.178, 40, 20, Math.PI, Math.PI, 0, Math.PI * 0.74), hairIn, { scale: [1.02, 0.98, 0.99] }));
+  head.add(part(new THREE.SphereGeometry(0.18, 72, 32, 0, Math.PI * 2, 0, Math.PI * 0.37), hair, { scale: [1.01, 0.98, 0.97] }));
+  head.add(part(new THREE.SphereGeometry(0.178, 60, 36, Math.PI, Math.PI, 0, Math.PI * 0.74), hairIn, { scale: [1.02, 0.98, 0.99] }));
   head.add(part(sphere(0.07), hair, { pos: [0.045, 0.1, 0.125], scale: [1.45, 0.42, 0.7], rot: [0.35, 0, -0.35] }));
   head.add(part(sphere(0.055), hair, { pos: [-0.075, 0.095, 0.115], scale: [1.3, 0.42, 0.7], rot: [0.35, 0, 0.45] }));
 
   // Black headband over the top of the head, from ear to ear
-  head.add(part(new THREE.TorusGeometry(0.187, 0.02, 12, 48, Math.PI), black, { rot: [0.42, 0, 0], scale: [1, 1, 2] })); // tipped forward: sits just behind the fringe
+  head.add(part(new THREE.TorusGeometry(0.187, 0.02, 20, 72, Math.PI), black, { rot: [0.42, 0, 0], scale: [1, 1, 2] })); // tipped forward: sits just behind the fringe
 
   // Long ponytail: a chain of tapered segments so it can swing while riding
   const pony = new THREE.Group();

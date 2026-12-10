@@ -5,7 +5,7 @@ export let lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'nl';
 
 const STR = {
   en: {
-    pressStart: 'Press any key to start', fullTitle: 'Full screen on/off', gfxTitle: 'Graphics', gfx_ultra: 'Ultra', gfx_high: 'High', gfx_normal: 'Normal',
+    pressStart: 'Press any key to start', fullTitle: 'Full screen on/off', gfxTitle: 'Graphics', gfx_high: 'High', gfx_normal: 'Normal', settingsTitle: 'Settings', setSfx: 'Sound effects', setMusic: 'Music', setLang: 'Language',
     single: 'Single', duo: 'Duo', together: 'Together',
     world: 'World', sled: 'Sled', gifts: 'gifts', gameMode: 'Game mode',
     sfxTitle: 'Sound effects on/off', musicTitle: 'Music on/off', langTitle: 'Taal: Nederlands', walletTitle: 'Gifts collected in all your rides',
@@ -31,7 +31,7 @@ const STR = {
     dadAria: "Dad's name", emmyAria: "Daughter's name",
   },
   nl: {
-    pressStart: 'Druk op een toets om te beginnen', fullTitle: 'Volledig scherm aan/uit', gfxTitle: 'Beeldkwaliteit', gfx_ultra: 'Ultra', gfx_high: 'Hoog', gfx_normal: 'Normaal',
+    pressStart: 'Druk op een toets om te beginnen', fullTitle: 'Volledig scherm aan/uit', gfxTitle: 'Beeld', gfx_high: 'Hoog', gfx_normal: 'Normaal', settingsTitle: 'Instellingen', setSfx: 'Geluid', setMusic: 'Muziek', setLang: 'Taal',
     single: 'Solo', duo: 'Duo', together: 'Samen',
     world: 'Wereld', sled: 'Slee', gifts: 'cadeaus', gameMode: 'Spelmodus',
     sfxTitle: 'Geluidseffecten aan/uit', musicTitle: 'Muziek aan/uit', langTitle: 'Language: English', walletTitle: 'Cadeaus verzameld in al je ritten',

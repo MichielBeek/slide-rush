@@ -34,7 +34,7 @@ export function createTitle({ onSound, onSlam, onEnd }) {
   const mood = {
     ...moodOf(worldById('snow'), 'golden'), band: [-0.06, 0.12, 0.6], el: 0.07, az: -0.3,
     top: C(0x2a1a86), mid: C(0xf0609c), low: C(0xffc070), fog: C(0xf2a6b8), mistCol: C(0xffb8a8), cloudLit: C(0xffd0b0), cloudShade: C(0x9a4fb0), stars: 0.5,
-    sun: C(0xffdcc0), hemiSky: C(0xffe2f0), hemiGround: C(0xb49cf0), sunPow: 2.1, hemiPow: 1.5, light: C(0xfff4ec), dark: C(0xe0d4ff), rays: 0.4, vig: 0.25,
+    sun: C(0xffdcc0), hemiSky: C(0xffe2f0), hemiGround: C(0xb49cf0), sunPow: 2.1, hemiPow: 1.5, light: C(0xfff4ec), dark: C(0xe0d4ff), rays: 0.4, vig: 0.25, flare: 0,
   };
   const sun = new THREE.DirectionalLight(0xffe2b8, 2.4);
   sun.castShadow = true;

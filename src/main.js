@@ -36,7 +36,7 @@ renderer.toneMapping = THREE.NoToneMapping; // keep colors bright and punchy, ca
 // Turns the 3D scene into the finished picture: outlines, glow, sunbeams, colors...
 const gfx = createPipeline(renderer);
 const QUALITY_KEY = 'slideRush.quality';
-gfx.setQuality(localStorage.getItem(QUALITY_KEY) || 'ultra');
+gfx.setQuality(localStorage.getItem(QUALITY_KEY) || 'high');
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xd6eeff, 18, 75);
@@ -99,7 +99,7 @@ function buildBackdrop(W) {
   }
   backdrop = new THREE.Group();
   // here you look straight ahead (not down a mountain), so the sky starts at the horizon
-  menuMood = { ...moodOf(W), band: [-0.02, 0.16, 0.5], el: 0.24, az: -0.6, rays: 0.12, bloom: 0.35, scatter: 0.1, mist: 0.3, sunPow: 2.2, hemiPow: 1.05, sat: 1.18 };
+  menuMood = { ...moodOf(W), band: [-0.02, 0.16, 0.5], flare: 0, el: 0.24, az: -0.6, rays: 0.12, bloom: 0.35, scatter: 0.1, mist: 0.3, sunPow: 2.2, hemiPow: 1.05, sat: 1.18 };
   applyMood(menuMood, { scene, hemi, sun, rim });
   const pc = PODIUM[W.id] ?? W.podium ?? W.ground.high;
   podium.material = toon(pc, { outlineColor: new THREE.Color(pc).multiplyScalar(0.55).getHex(), thickness: 0.003 });
@@ -926,7 +926,7 @@ function showLanguage() {
 $('toggle-lang').addEventListener('click', () => { sound.play('click'); setLang(lang === 'nl' ? 'en' : 'nl'); showLanguage(); });
 applyStatic();
 $('lang-code').textContent = lang.toUpperCase();
-const PRESSABLE = '.btn, #start, .mode, .tab, .world-tile, .sled-tile, .card, .for-chip, .round-btn';
+const PRESSABLE = '.btn, #start, .mode, .tab, .world-tile, .sled-tile, .card, .for-chip, .round-btn, .set-row';
 document.addEventListener('pointerover', e => {
   const el = e.target.closest?.(PRESSABLE);
   if (el && !el.contains(e.relatedTarget)) sound.play('hover');
@@ -1032,7 +1032,7 @@ function updateHud(dt) {
 // In the menu: only the podium is sharp
 function menuDof() {
   const d = camera.position.distanceTo(controls.target);
-  return { near: d - 1.6, nearLen: d * 0.3, far: d + 1.8, farLen: 8, size: 0.034 };
+  return { near: d - 1.6, nearLen: d * 0.35, far: d + 2, farLen: 12, size: 0.013 };
 }
 // On the track: everything you have to steer around stays sharp, the mountains are soft
 const RIDE_DOF = { near: 4, nearLen: 2.8, far: 48, farLen: 110, size: 0.0075 };
@@ -1050,7 +1050,7 @@ function watchSpeed(dt) {
   slowFor = dt > 1 / 24 ? slowFor + dt : Math.max(0, slowFor - dt * 2);
   if (slowFor < 5) return;
   slowFor = 0;
-  const next = { ultra: 'high', high: 'normal' }[gfx.qualityName];
+  const next = { high: 'normal' }[gfx.qualityName];
   if (next) changeQuality(next);
 }
 function changeQuality(name) {
@@ -1059,13 +1059,17 @@ function changeQuality(name) {
   showQuality();
 }
 function showQuality() {
-  const stars = { ultra: 3, high: 2, normal: 1 }[gfx.qualityName];
-  $('gfx-code').textContent = '★'.repeat(stars);
-  $('toggle-gfx').title = `${t('gfxTitle')}: ${t('gfx_' + gfx.qualityName)}`;
-  $('gfx-name').textContent = t('gfx_' + gfx.qualityName);
+  const name = t('gfx_' + gfx.qualityName);
+  $('gfx-code').textContent = gfx.qualityName === 'high' ? '★★' : '★';
+  $('toggle-gfx').title = `${t('gfxTitle')}: ${name}`;
+  $('gfx-name').textContent = name;
 }
 
-function loop() {
+let lastFrame = 0;
+function loop(now = 0) {
+  // On fast screens (120 or 144 pictures a second) skip some: looks the same, and the computer stays cool and quiet
+  if (now - lastFrame < 12) { requestAnimationFrame(loop); return; }
+  lastFrame = now;
   const real = clock.getDelta(), dt = Math.min(real, 0.05);
   watchSpeed(real);
   const t = clock.elapsedTime;
@@ -1138,8 +1142,16 @@ $('toggle-gfx').addEventListener('click', () => {
   const names = Object.keys(QUALITY), next = names[(names.indexOf(gfx.qualityName) + 1) % names.length];
   localStorage.setItem(QUALITY_KEY, next);
   changeQuality(next);
-  restartAnim($('gfx-name'), 'show');
 });
+
+// ---------- the settings menu (the button with the screwdriver) ----------
+function openSettings(open) {
+  $('settings-menu').hidden = !open;
+  $('toggle-settings').classList.toggle('open', open);
+  $('toggle-settings').setAttribute('aria-expanded', open);
+}
+$('toggle-settings').addEventListener('click', () => { sound.play('click'); openSettings($('settings-menu').hidden); });
+document.addEventListener('click', e => { if (!e.target.closest?.('.settings')) openSettings(false); });
 
 // ---------- the title screen ----------
 function endTitle() {
@@ -1196,7 +1208,7 @@ showName('dad');
 showName('emmy');
 $('wallet').textContent = wallet;
 resize();
-loop();
+requestAnimationFrame(loop);
 document.fonts?.ready.then(() => { moveIndicator(); fitStartLabel(); });
 
 // Stop the slow camera spin once the player drags

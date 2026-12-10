@@ -11,9 +11,13 @@ import { env } from './gfx/env.js';
 
 // The "steps" of light: shadow side, middle, fully lit.
 const gradientMap = (() => {
-  const tex = new THREE.DataTexture(new Uint8Array([105, 175, 230, 255]), 4, 1, THREE.RedFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
+  const N = 256, steps = [105, 175, 230, 255], data = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const x = (i / N) * 4, k = Math.min(3, Math.floor(x + 0.14)), t = Math.min(1, Math.max(0, (x - k + 0.14) / 0.28));
+    data[i] = k === 0 ? steps[0] : steps[k - 1] + (steps[k] - steps[k - 1]) * t * t * (3 - 2 * t); // soft edges, so they don't look jagged
+  }
+  const tex = new THREE.DataTexture(data, N, 1, THREE.RedFormat);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   return tex;
