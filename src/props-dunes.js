@@ -284,13 +284,6 @@ export function buildDuneHorizon() {
       g.add(m);
     }
   }
-  // a big friendly sun
-  const sunMat = new THREE.MeshBasicMaterial({ color: 0xfff2b0, fog: false });
-  sunMat.userData.outlineParameters = { visible: false };
-  const sun = new THREE.Mesh(new THREE.CircleGeometry(16, 32), sunMat);
-  sun.position.set(-120, 95, -230);
-  sun.lookAt(0, 0, 0);
-  g.add(sun);
   return g;
 }
 

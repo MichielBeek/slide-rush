@@ -161,7 +161,7 @@ function buildBackdrop(W) {
   scene.add(backdrop);
   weather?.dispose();
   const P = W.particles;
-  weather = createWeather(scene, { count: gfx.quality.weather * 0.4 | 0, color: P.color, size: P.size * 0.6, fall: P.fall * 0.5, drift: P.drift * 0.6, opacity: P.opacity ?? 0.9, box: [34, 16, 40] });
+  weather = createWeather(scene, { count: gfx.quality.weather * 0.4 | 0, color: P.color, size: P.size * 0.6, fall: P.fall * 0.5, drift: P.drift * 0.6, opacity: P.opacity ?? 0.9, flakes: W.id === 'snow', box: [34, 16, 40] });
 }
 
 // ---------- the characters ----------
@@ -171,6 +171,8 @@ dad.rotation.y = 0.15;
 const emmy = createEmmy();
 emmy.position.set(0.55, 0.12, -0.05);
 emmy.rotation.y = -0.2;
+// In the menu they don't get shadows on themselves (the shadow of a head on a shoulder looks like a stain)
+for (const ch of [dad, emmy]) ch.traverse(m => { m.receiveShadow = false; });
 scene.add(dad, emmy);
 const characters = { dad, emmy };
 
@@ -945,6 +947,9 @@ window.addEventListener('keydown', e => {
     if (!ride || !ui.gameover.hidden) startRide();
   } else if (e.code === 'Escape' && ride) {
     toMenu();
+  } else if (e.code === 'KeyB' && ride) { // try out the blur versions
+    rideDof = { A: 'B', B: 'C', C: 'A' }[rideDof];
+    showToast(`Blur ${rideDof}`, '');
   } else if (e.code === 'KeyP' && ride && ui.gameover.hidden) {
     setPaused(!paused);
   }
@@ -1027,10 +1032,23 @@ function updateHud(dt) {
   if (ui.gameover.hidden) checkProgress(d);
 }
 
+// In the menu: only the podium is sharp
+function menuDof() {
+  const d = camera.position.distanceTo(controls.target);
+  return { near: d - 1.6, nearLen: d * 0.3, far: d + 1.8, farLen: 8, size: 0.034 };
+}
+// On the track: everything you have to steer around stays sharp. (Three versions to choose from.)
+const RIDE_DOF = {
+  A: { near: 3.2, nearLen: 2.5, far: 85, farLen: 170, size: 0.0045 },
+  B: { near: 4, nearLen: 2.8, far: 48, farLen: 110, size: 0.0075 },
+  C: { near: 4.6, nearLen: 3, far: 30, farLen: 60, size: 0.011 },
+};
+let rideDof = 'B';
+
 function drawRide(dt) {
   const over = !ui.gameover.hidden;
   const speed = paused || over || ride.intro ? 0 : Math.max(0, Math.min(1, (ride.speed - 13) / 17));
-  gfx.render(ride.scene, ride.camera, { dt, speed, blur: over ? 0.55 : paused ? 0.4 : 0 });
+  gfx.render(ride.scene, ride.camera, { dt, speed, dof: ride.intro ? { near: 2, nearLen: 1.5, far: 10, farLen: 25, size: 0.011 } : RIDE_DOF[rideDof], blur: over ? 0.55 : paused ? 0.4 : 0 });
 }
 
 // If the computer can't keep up, take the graphics down a step (unless you chose a setting yourself)
@@ -1108,7 +1126,7 @@ function loop() {
     pv.group.children[0].userData.animate?.(t);
   }
   // sharp on the riders, soft in the distance
-  gfx.render(scene, camera, { dt, dof: 0.75, focus: camera.position.distanceTo(controls.target), range: 5 });
+  gfx.render(scene, camera, { dt, dof: menuDof() });
   requestAnimationFrame(loop);
 }
 
@@ -1196,6 +1214,6 @@ controls.addEventListener('start', () => { controls.autoRotate = false; });
 // step(n) moves the game n frames forward by hand (handy when the page runs in a hidden tab).
 function debugStep(n = 1, dt = 1 / 60) {
   for (let i = 0; i < n; i++) { if (ride) { if (!paused) ride.update(dt); updateHud(dt); } }
-  if (ride) drawRide(dt); else gfx.render(scene, camera, { dt });
+  if (ride) drawRide(dt); else gfx.render(scene, camera, { dt, dof: menuDof() });
 }
-window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, get title() { return title; }, idlers, setPaused, setMode, setWorld, setTab, step: debugStep, renderer, gfx, env };
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, get title() { return title; }, idlers, setPaused, setMode, setWorld, setTab, step: debugStep, renderer, gfx, env, set dof(v) { rideDof = v; } };

@@ -100,24 +100,28 @@ const FINAL_FRAG = `
 uniform sampler2D tScene, tDepth, tAo, tBloom, tRays;
 uniform mat4 uInv, uCam;
 uniform vec2 uPx, uSun, uShockAt;
-uniform float uAspect, uNear, uFar, uTime, uSpeed, uAo, uBloomAmt, uRaysAmt, uFlare, uScatter, uShock, uDof, uFocus, uFocusRange, uBlurAll, uHurt;
+uniform float uAspect, uNear, uFar, uTime, uSpeed, uAo, uBloomAmt, uRaysAmt, uFlare, uScatter, uShock, uNearAt, uNearLen, uFarAt, uFarLen, uDofSize, uBlurAll, uHurt;
 uniform float uExpo, uSat, uContrast, uVig, uFade;
 uniform vec3 uDark, uLight, uSunCol, uDiscDir;
 float rnd(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float lin(vec2 uv) { float z = texture2D(tDepth, uv).r; return uNear * uFar / (uFar - z * (uFar - uNear)); }
-float coc(float z) { return max(uBlurAll, uDof * clamp((abs(z - uFocus) - uFocusRange) / (uFocusRange * 2.0 + z * 0.4), 0.0, 1.0)); }
-vec3 blurred(vec2 uv, float amount) {
-  vec3 c = vec3(0.0); float w = 0.0, turn = 0.0;
-  float z0 = lin(uv);
-  for (int i = 0; i < 40; i++) {
-    float k = sqrt((float(i) + 0.5) / 40.0), a = float(i) * 2.39996 + turn;
-    vec2 o = uv + vec2(cos(a) / uAspect, sin(a)) * k * 0.011 * amount;
-    float z = lin(o), keep = z < z0 - 0.5 ? coc(z) : 1.0; // sharp things in front don't smear over the background
+// how out of focus something is, 0..1
+float coc(float z) { return max(uBlurAll, max(clamp((uNearAt - z) / uNearLen, 0.0, 1.0), clamp((z - uFarAt) / uFarLen, 0.0, 1.0))); }
+vec3 blurred(vec2 uv) {
+  float z0 = lin(uv), c0 = coc(z0);
+  vec3 here = texture2D(tScene, uv).rgb, back = here * 0.2, front = vec3(0.0);
+  float wb = 0.2, wf = 0.0;
+  for (int i = 0; i < 64; i++) {
+    float k = sqrt((float(i) + 0.5) / 64.0), a = float(i) * 2.39996;
+    vec2 o = uv + vec2(cos(a) / uAspect, sin(a)) * k * uDofSize;
+    float z = lin(o), c = coc(z);
     vec3 s = min(texture2D(tScene, o).rgb, vec3(4.0));
-    float b = keep * (0.4 + dot(s, vec3(0.35)));          // bright spots become little discs of light
-    c += s * b; w += b;
+    float b = 0.5 + dot(s, vec3(0.25));             // bright spots become little discs of light
+    // things out of focus in front smear over everything behind them
+    if (z < z0 * 0.8) { float w = smoothstep(k - 0.2, k + 0.05, c) * step(0.05, c); front += s * b * w; wf += b * w; }
+    else { float w = smoothstep(k - 0.2, k + 0.05, min(c, c0)) * b * step(0.02, c0); back += s * w; wb += w; }
   }
-  return c / max(w, 0.0001);
+  return mix(back / wb, front / max(wf, 0.0001), clamp(wf / 64.0 * 1.6, 0.0, 1.0));
 }
 vec3 flare(vec2 uv) {
   vec2 c = (uv - 0.5) * vec2(uAspect, 1.0), s = (uSun - 0.5) * vec2(uAspect, 1.0);
@@ -138,19 +142,20 @@ void main() {
     uv -= normalize(q + 0.0001) * k * 0.035;
   }
   float z = lin(uv);
-  float blurAmt = (uDof > 0.0 || uBlurAll > 0.0) ? coc(z) : 0.0;
   vec3 col;
   float edge = smoothstep(0.2, 0.75, r);
-  if (blurAmt > 0.02) col = blurred(uv, blurAmt);
-  else if (uSpeed > 0.01) { // the faster, the more the edges streak past
+  float blurAmt = uDofSize > 0.0 ? coc(z) : 0.0;
+  col = uDofSize > 0.0 ? blurred(uv) : texture2D(tScene, uv).rgb;
+  if (uSpeed > 0.01) { // the faster, the more the edges streak past
     float j = rnd(gl_FragCoord.xy);
     vec2 dir = (uv - vec2(0.5, 0.52)) * edge * uSpeed * 0.075;
-    col = vec3(0.0);
-    for (int i = 0; i < 10; i++) col += texture2D(tScene, uv - dir * (float(i) + j) / 10.0).rgb;
-    col /= 10.0;
-    col.r = mix(col.r, texture2D(tScene, uv + dir * 0.12).r, 0.5 * edge);
-    col.b = mix(col.b, texture2D(tScene, uv - dir * 0.25).b, 0.5 * edge);
-  } else col = texture2D(tScene, uv).rgb;
+    vec3 sp = vec3(0.0);
+    for (int i = 0; i < 10; i++) sp += texture2D(tScene, uv - dir * (float(i) + j) / 10.0).rgb;
+    sp /= 10.0;
+    sp.r = mix(sp.r, texture2D(tScene, uv + dir * 0.12).r, 0.5 * edge);
+    sp.b = mix(sp.b, texture2D(tScene, uv - dir * 0.25).b, 0.5 * edge);
+    col = mix(col, sp, edge);
+  }
 
   if (uAo > 0.0) col *= mix(vec3(1.0), mix(vec3(0.36, 0.38, 0.62), vec3(1.0), texture2D(tAo, uv).r), uAo * (1.0 - blurAmt));
 
@@ -159,11 +164,14 @@ void main() {
   vec3 dir = normalize(mat3(uCam) * (vp.xyz / vp.w));
   float toSun = max(0.0, dot(dir, uDiscDir)), raw = texture2D(tDepth, uv).r;
   float haze = raw > 0.9999 ? 0.0 : 1.0 - exp(-z / 150.0);
-  col += uSunCol * pow(toSun, 5.0) * haze * uScatter;
-
-  col += texture2D(tBloom, uv).rgb * uBloomAmt;
-  col += (texture2D(tRays, uv + uPx * vec2(3.0, 3.0)).rgb + texture2D(tRays, uv + uPx * vec2(-3.0, 3.0)).rgb + texture2D(tRays, uv + uPx * vec2(3.0, -3.0)).rgb + texture2D(tRays, uv - uPx * 3.0).rgb) * 0.25 * uRaysAmt;
-  if (uFlare > 0.01) col += flare(uv) * uFlare * uSunCol;
+  // All this extra light may never wash out the picture: what's bright already gets less of it,
+  // and what's close by (where you steer!) gets hardly any sunbeams.
+  float far = smoothstep(12.0, 110.0, z), room = 1.0 - smoothstep(0.25, 0.95, dot(col, vec3(0.2126, 0.7152, 0.0722)));
+  vec3 rays = (texture2D(tRays, uv + uPx * vec2(3.0, 3.0)).rgb + texture2D(tRays, uv + uPx * vec2(-3.0, 3.0)).rgb + texture2D(tRays, uv + uPx * vec2(3.0, -3.0)).rgb + texture2D(tRays, uv - uPx * 3.0).rgb) * 0.25 * uRaysAmt;
+  col += uSunCol * pow(toSun, 5.0) * haze * uScatter * room * far;
+  col += min(texture2D(tBloom, uv).rgb * uBloomAmt, vec3(0.7)) * (0.35 + 0.65 * room);
+  col += min(rays, vec3(0.6)) * room * (0.2 + 0.8 * far);
+  if (uFlare > 0.01) col += flare(uv) * uFlare * uSunCol * room;
 
   // color mood
   col *= uExpo;
@@ -171,8 +179,8 @@ void main() {
   col *= mix(uDark, uLight, smoothstep(0.0, 0.75, l));
   col = max(vec3(0.0), mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, uSat));
   // very bright colors melt softly into white instead of getting cut off
-  vec3 over = max(col - 0.72, 0.0);
-  col = min(col, 0.72) + 0.28 * (1.0 - exp(-over / 0.42));
+  vec3 over = max(col - 0.6, 0.0);
+  col = min(col, 0.6) + 0.34 * (1.0 - exp(-over / 0.46));
   col *= mix(vec3(1.0), vec3(0.24, 0.16, 0.5), smoothstep(0.42, 0.98, r) * uVig);
   col = mix(col, vec3(0.9, 0.05, 0.2), uHurt * edge * 0.55);
   col = mix(col * 12.92, 1.055 * pow(max(col, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
@@ -196,7 +204,7 @@ export function createPipeline(renderer) {
     tScene: v(null), tDepth: v(null), tAo: v(null), tBloom: v(null), tRays: v(null), uInv: v(null), uCam: v(null),
     uPx: v(new THREE.Vector2()), uSun: v(new THREE.Vector2(0.5, 0.5)), uShockAt: v(new THREE.Vector2(0.5, 0.5)),
     uAspect: v(1), uNear: v(0.1), uFar: v(100), uTime: env.u.uTime, uSpeed: v(0), uAo: v(0), uBloomAmt: v(0.5), uRaysAmt: v(0), uFlare: v(0), uScatter: v(0),
-    uShock: v(0), uDof: v(0), uFocus: v(6), uFocusRange: v(2), uBlurAll: v(0), uHurt: v(0),
+    uShock: v(0), uNearAt: v(0), uNearLen: v(1), uFarAt: v(1e4), uFarLen: v(1), uDofSize: v(0), uBlurAll: v(0), uHurt: v(0),
     uExpo: v(1), uSat: v(1), uContrast: v(1), uVig: v(0.3), uFade: v(0),
     uDark: v(new THREE.Color(1, 1, 1)), uLight: v(new THREE.Color(1, 1, 1)), uSunCol: env.u.uSunCol, uDiscDir: env.u.uDiscDir,
   };
@@ -237,10 +245,11 @@ export function createPipeline(renderer) {
     hurt() { live.hurt = 1; },
     /**
      * @param o.speed   0..1: how strongly the edges streak past
-     * @param o.dof     0..1: blur things that are out of focus; o.focus / o.range: where it is sharp (meters)
+     * @param o.dof     depth of field: { near, nearLen, far, farLen, size }: sharp between `near` and `far` meters,
+     *                  and beyond that blurrier and blurrier (fully after nearLen / farLen meters)
      * @param o.blur    0..1: blur everything (behind a menu)
      */
-    render(scene, camera, { dt = 1 / 60, speed = 0, dof = 0, focus = 6, range = 2, blur = 0 } = {}) {
+    render(scene, camera, { dt = 1 / 60, speed = 0, dof = null, blur = 0 } = {}) {
       if (!Q.post || !rt) { renderer.setRenderTarget(null); outline.render(scene, camera); return; }
       const m = env.mood;
       if (live.shock > 0) { live.shock += dt * 1.9; if (live.shock >= 1) live.shock = 0; }
@@ -293,13 +302,16 @@ export function createPipeline(renderer) {
       F.tScene.value = rt.texture; F.tDepth.value = depth;
       F.tAo.value = aoRT2 ? aoRT2.texture : white; F.uAo.value = aoRT2 ? 0.85 : 0;
       F.tBloom.value = mips[0].texture; F.uBloomAmt.value = m.bloom;
-      F.tRays.value = rays ? raysRT.texture : black; F.uRaysAmt.value = rays * 2.2;
+      F.tRays.value = rays ? raysRT.texture : black; F.uRaysAmt.value = rays * 1.4;
       F.uFlare.value = Math.max(0, seen - 0.2) * m.discPow * 0.8 * (m.stars > 0.5 ? 0 : 1);
       F.uSun.value.set(sx, sy);
       F.uInv.value = camera.projectionMatrixInverse; F.uCam.value = camera.matrixWorld;
       F.uPx.value.set(1 / W, 1 / H); F.uAspect.value = W / H; F.uNear.value = camera.near; F.uFar.value = camera.far;
       F.uSpeed.value = Q.blur ? live.speed : 0;
-      F.uDof.value = Q.blur ? dof : 0; F.uFocus.value = focus; F.uFocusRange.value = range; F.uBlurAll.value = Q.blur && live.blur > 0.02 ? live.blur : 0;
+      const all = Q.blur && live.blur > 0.02 ? live.blur : 0, D = Q.blur ? dof : null;
+      F.uBlurAll.value = all;
+      F.uDofSize.value = Math.max(D?.size ?? 0, all * 0.011);
+      F.uNearAt.value = D?.near ?? 0; F.uNearLen.value = D?.nearLen ?? 1; F.uFarAt.value = D?.far ?? 1e5; F.uFarLen.value = D?.farLen ?? 1;
       F.uShock.value = live.shock; F.uHurt.value = live.hurt;
       F.uExpo.value = m.expo; F.uSat.value = m.sat; F.uContrast.value = m.contrast; F.uVig.value = m.vig; F.uScatter.value = m.scatter;
       F.uDark.value.copy(m.dark); F.uLight.value.copy(m.light);

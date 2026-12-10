@@ -142,7 +142,7 @@ export function createParticles(parent, max = 1600, shade = 0x8fabe6) {
  * Weather all around the camera: snowflakes (or embers, dust...). Calculated by the graphics card, so there can be thousands.
  * The faster you go, the more the flakes turn into streaks.
  */
-export function createWeather(scene, { count = 2000, color = 0xffffff, size = 0.1, fall = 1.2, drift = 0.4, opacity = 0.9, add = 0, box = [46, 24, 56] } = {}) {
+export function createWeather(scene, { count = 2000, color = 0xffffff, size = 0.1, fall = 1.2, drift = 0.4, opacity = 0.9, add = 0, flakes = false, box = [46, 24, 56] } = {}) {
   const geo = QUAD(), rnd = new Float32Array(count * 4);
   for (let i = 0; i < rnd.length; i++) rnd[i] = Math.random();
   geo.setAttribute('aRnd', new THREE.InstancedBufferAttribute(rnd, 4));
@@ -150,13 +150,13 @@ export function createWeather(scene, { count = 2000, color = 0xffffff, size = 0.
   const u = {
     uPics: { value: pictures() }, uAmb: env.u.uAmb, uShade: { value: new THREE.Color(0xffffff) }, uTime: { value: 0 },
     uBox: { value: new THREE.Vector3(...box) }, uMid: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector3() }, uCamVel: { value: new THREE.Vector3() },
-    uCol: { value: new THREE.Color(color) }, uSize: { value: size }, uFall: { value: fall }, uAlpha: { value: opacity }, uAdd: { value: add },
+    uCol: { value: new THREE.Color(color) }, uSize: { value: size }, uFall: { value: fall }, uAlpha: { value: opacity }, uAdd: { value: add }, uFlakes: { value: flakes ? 1 : 0 },
   };
   const mat = new THREE.ShaderMaterial({
     ...BLEND, uniforms: u,
     vertexShader: `
       attribute vec4 aRnd;
-      uniform vec3 uBox, uMid, uWind, uCamVel, uCol; uniform float uTime, uSize, uFall, uAlpha, uAdd;
+      uniform vec3 uBox, uMid, uWind, uCamVel, uCol; uniform float uTime, uSize, uFall, uAlpha, uAdd, uFlakes;
       varying vec2 vUv; varying vec4 vCol; varying float vAdd;
       void main() {
         vec3 p = aRnd.xyz * uBox;
@@ -167,7 +167,7 @@ export function createWeather(scene, { count = 2000, color = 0xffffff, size = 0.
         float edge = smoothstep(0.5, 0.36, max(abs(p.x / uBox.x), max(abs(p.y / uBox.y), abs(p.z / uBox.z))));
         vec4 mv = viewMatrix * vec4(p + uMid, 1.0);
         float big = uSize * (0.55 + pow(aRnd.w, 4.0) * 1.9);
-        float pic = big > uSize * 1.5 && -mv.z < 14.0 ? 7.0 : 1.0; // the big ones close by are real little stars
+        float pic = uFlakes > 0.5 && big > uSize * 1.5 && -mv.z < 14.0 ? 7.0 : 1.0; // the big ones close by are real little stars
         vec2 cell = vec2(mod(pic, 4.0), floor(pic / 4.0));
         vUv = (cell + vec2(position.x + 0.5, 0.5 - position.y)) / vec2(4.0, 2.0);
         vUv.y = 1.0 - vUv.y;

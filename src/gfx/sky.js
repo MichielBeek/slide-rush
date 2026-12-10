@@ -70,7 +70,7 @@ vec3 skyColor(vec3 d, float detail) {
   float spin = atan(dot(d, up), dot(d, right));
   float burst = 0.5 + 0.5 * sin(spin * 14.0 + uTime * 0.12);
   burst = smoothstep(0.35, 0.65, burst) * 0.6 + 0.4 * (0.5 + 0.5 * sin(spin * 9.0 - uTime * 0.07));
-  col += uDisc * uDiscPow * (exp(-ang * 14.0) * 0.55 + exp(-ang * 4.5) * 0.28 * (0.55 + 0.75 * burst));
+  col += uDisc * uDiscPow * (exp(-ang * 14.0) * 0.4 + exp(-ang * 4.5) * 0.15 * (0.55 + 0.75 * burst));
 
   // soft cartoon clouds, lit from the sun's side
   if (uCloudAmt > 0.01) {
@@ -85,7 +85,7 @@ vec3 skyColor(vec3 d, float detail) {
     col = mix(col, cc, cov * fadeLow * 0.85);
   }
   float size = 0.052;
-  float disc = smoothstep(size + 0.0025, size - 0.0025, ang);
+  float disc = step(0.01, uDiscPow) * smoothstep(size + 0.0025, size - 0.0025, ang);
   col = mix(col, uDisc * (1.0 + 1.6 * uDiscPow), disc);
   col += uDisc * smoothstep(size + 0.012, size, ang) * (1.0 - disc) * 0.6 * uDiscPow;
   return col;

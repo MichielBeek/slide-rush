@@ -124,11 +124,11 @@ function micro(kind) {
 // What each world gets
 const LOOK = {
   snow:    { micro: 'snow',     macro: 0.22, detail: 0.5,  glint: 1.0, glintColor: 0xeaf6ff, relief: 0.75, sheen: 0.14 },
-  dunes:   { micro: 'sand',     macro: 0.25, detail: 0.6,  glint: 0.45, glintColor: 0xfff1c8 },
-  junk:    { micro: 'dirt',     macro: 0.3,  detail: 0.65, glint: 0.15, glintColor: 0xd8e6ff },
-  volcano: { micro: 'basalt',   macro: 0.3,  detail: 0.7,  glint: 0.35, glintColor: 0xffa050 },
+  dunes:   { micro: 'sand',     macro: 0.25, detail: 0.6,  glint: 0.45, glintColor: 0xfff1c8, relief: 0.7, sheen: 0.06 },
+  junk:    { micro: 'dirt',     macro: 0.3,  detail: 0.65, glint: 0.15, glintColor: 0xd8e6ff, sheen: 0.05 },
+  volcano: { micro: 'basalt',   macro: 0.3,  detail: 0.7,  glint: 0.35, glintColor: 0xffa050, sheen: 0.08, lava: 1 },
   candy:   { micro: 'sugar',    macro: 0.2,  detail: 0.5,  glint: 0.9, glintColor: 0xffffff },
-  moon:    { micro: 'regolith', macro: 0.28, detail: 0.6,  glint: 0.35, glintColor: 0xe8ecff },
+  moon:    { micro: 'regolith', macro: 0.28, detail: 0.6,  glint: 0.35, glintColor: 0xe8ecff, relief: 0.8, clouds: 0, sheen: 0.06 },
 };
 
 /**
@@ -141,7 +141,7 @@ export function enhanceSurface(mat, worldId, { scale = 0.55, track = false } = {
     uMacro: { value: macro() }, uMicro: { value: micro(L.micro) },
     uMacroAmt: { value: L.macro }, uDetailAmt: { value: L.detail * (track ? 0.8 : 1) },
     uScale: { value: scale }, uGlint: { value: L.glint }, uGlintColor: { value: new THREE.Color(L.glintColor) },
-    uRelief: { value: L.relief ?? 0.5 }, uCloudSh: { value: L.clouds ?? 1 }, uSheen: { value: L.sheen ?? 0.1 },
+    uRelief: { value: L.relief ?? 0.5 }, uCloudSh: { value: L.clouds ?? 1 }, uSheen: { value: L.sheen ?? 0.1 }, uLava: { value: L.lava ?? 0 }, uGlow: env.u.uGlow,
     uTime: surfaceTime, uSunDir: env.u.uSunDir, uRimCol: env.u.uRimCol,
   };
   mat.onBeforeCompile = sh => {
@@ -153,7 +153,7 @@ export function enhanceSurface(mat, worldId, { scale = 0.55, track = false } = {
       .replace('#include <common>', `#include <common>
 varying vec3 vSurfPos;
 uniform sampler2D uMacro, uMicro;
-uniform float uMacroAmt, uDetailAmt, uScale, uGlint, uTime, uRelief, uCloudSh, uSheen;
+uniform float uMacroAmt, uDetailAmt, uScale, uGlint, uTime, uRelief, uCloudSh, uSheen, uLava, uGlow;
 uniform vec3 uGlintColor, uSunDir, uRimCol;
 float surfHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float bumps(vec2 wp) { return texture2D(uMicro, wp * uScale * 0.18).r * 0.65 + texture2D(uMicro, wp * uScale * 0.71 + 0.5).r * 0.35; }
@@ -191,6 +191,8 @@ float glitter(vec2 wp, float size, float rare) {
   // crystals that sparkle as you ride past
   float g = glitter(vSurfPos.xz, 5.0, 0.86) * 1.4 + glitter(vSurfPos.xz * 1.31 + 7.0, 9.0, 0.8) + glitter(vSurfPos.xz * 0.77 - 3.0, 2.6, 0.93) * 2.0;
   outgoingLight += mix(uGlintColor, uRimCol, 0.3) * g * near * uGlint * sunlit * 3.2;
+  // glowing cracks: orange spots give light
+  if (uLava > 0.0) { float hot = smoothstep(0.12, 0.4, diffuseColor.r - diffuseColor.b * 1.6); outgoingLight += vec3(1.0, 0.32, 0.06) * hot * uGlow * (0.45 + 0.2 * sin(uTime * 1.7 + vSurfPos.x * 0.6 + vSurfPos.z * 0.4)) * clamp(1.2 - dist / 90.0, 0.2, 1.0); }
   // seen at a flat angle, the surface mirrors a little of the sky
   float flatly = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
   outgoingLight += uRimCol * flatly * uSheen;

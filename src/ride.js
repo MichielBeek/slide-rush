@@ -819,7 +819,7 @@ export function createRide({
 
   // ---------- weather around the camera: snowfall, blowing sand or drifting dust ----------
   const P = W.particles;
-  const weather = createWeather(scene, { count: Q.weather, color: P.color, size: P.size * 1.15, fall: P.fall, drift: P.drift, opacity: P.opacity, add: W.id === 'volcano' ? 1.5 : 0 });
+  const weather = createWeather(scene, { count: Q.weather, color: P.color, size: P.size * 1.15, fall: P.fall, drift: P.drift, opacity: P.opacity, flakes: W.id === 'snow', add: W.id === 'volcano' ? 1.5 : 0 });
 
   // ---------- tracks in the snow behind each sled ----------
   // A strip of the last few meters the sled slid over: two grooves, carved into the snow,
