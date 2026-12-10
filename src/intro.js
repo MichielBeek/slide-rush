@@ -9,13 +9,24 @@ const FRONT = Math.PI; // turned towards the camera (which is downhill)
 
 const SPEED = 1.5; // how fast the show plays
 
+// ---------- mouths ----------
+// e = how much of it (0 = the normal smile). open: 0 = shut, 1.5 = shouting. round: 1 = an "O".
+const mouth = (e, open, wide = 1, round = 0) => ({ open: lerp(1, open, e), wide: lerp(1, wide, e), round: round * e });
+const shout = e => mouth(e, 1.5, 1.05);
+const whoa = e => mouth(e, 1.4, 0.7, 0.95);
+const shut = e => mouth(e, 0.15);
+const talk = (e, t) => mouth(e, 0.35 + Math.abs(Math.sin(t * 9)) * 0.95, 0.9, Math.max(0, Math.sin(t * 4.5)) * 0.5);
+const laugh = (e, t) => mouth(e, 0.6 + Math.abs(Math.sin(t * 14)) * 0.8);
+
 // ---------- the acts ----------
 // pose(t, a) says how a character stands at time t. `a.who` is 'dad' or 'emmy', `a.side` -1 (Papa) or 1 (Emmy).
+// mouth(t, a) says what the mouth does meanwhile.
 // Arms: x = forwards (negative is up), z = sideways. bow = bending forward, flip = a somersault. `board` = when each one gets on.
 const ACTS = [
   { // 1. Waving at you
     board: { dad: [2.3, 0.65, 0.8, 0], emmy: [2.55, 0.65, 0.9, 1] }, // [start, how long, how high, turns in the air]
     sounds: [[0.3, 'hello'], [1.3, 'hello']],
+    mouth: t => talk(ramp(0.25, 0.4, t), t), // hello!
     pose(t, a) {
       const up = ramp(0.3, 0.6, t), swing = Math.sin(t * 13 + a.side) * 0.38;
       const p = {
@@ -30,6 +41,7 @@ const ACTS = [
   { // 2. A high five
     board: { dad: [2.5, 0.65, 0.8, 0], emmy: [2.75, 0.65, 0.9, 0] },
     sounds: [[0.15, 'hello'], [1.2, 'jump'], [1.5, 'clap']],
+    mouth: t => (t < 0.6 ? talk(hop(0.05, 0.6, t), t) : t < 1.25 ? shut(ramp(0.8, 1.15, t)) : shout(ramp(1.35, 1.48, t) - ramp(2.2, 2.45, t))), // ...and YES!
     pose(t, a) {
       const dad = a.who === 'dad';
       const turn = ramp(0.6, 0.95, t) - ramp(1.8, 2.1, t);
@@ -51,6 +63,12 @@ const ACTS = [
   { // 3. Showing off: Emmy spins through the air, Papa flexes his muscles
     board: { emmy: [2.1, 0.65, 0.9, 0], dad: [2.85, 0.65, 0.45, 1] },
     sounds: [[0.25, 'jump'], [1.2, 'flex'], [1.6, 'flex'], [2.85, 'jump']],
+    mouth(t, a) {
+      if (a.who === 'emmy') return t < 1.0 ? whoa(hop(0.2, 1.0, t)) : shout(ramp(1.0, 1.2, t) - ramp(1.8, 2.1, t)); // whee... ta-daa!
+      if (t > 2.3) return shout(ramp(2.35, 2.5, t));
+      const pump = Math.max(0, Math.sin((t - 1.1) * 8));
+      return mouth(ramp(0.9, 1.15, t) - ramp(2.1, 2.3, t), 0.75 - pump * 0.45, 1 + pump * 0.15); // gritting his teeth
+    },
     pose(t, a) {
       if (a.who === 'emmy') {
         const air = ramp(0.25, 1.0, t), ta = ramp(1.0, 1.2, t);
@@ -76,6 +94,7 @@ const ACTS = [
   { // 4. Disco
     board: { dad: [2.2, 0.65, 0.8, 0], emmy: [2.4, 0.65, 0.9, 1] },
     sounds: [[0.2, 'hello'], [0.8, 'tick'], [1.2, 'tick'], [1.5, 'jump']],
+    mouth: t => mouth(ramp(0.1, 0.3, t) - ramp(1.95, 2.15, t), 0.35 + Math.abs(Math.sin(t * 8)) * 0.95, 0.85 - 0.2 * Math.sin(t * 4), 0.45 + 0.45 * Math.sin(t * 4)), // singing
     pose(t, a) {
       const on = ramp(0.1, 0.3, t) - ramp(1.95, 2.15, t), s = Math.sin(t * 8);
       return {
@@ -89,6 +108,7 @@ const ACTS = [
   { // 5. A bow, like real artists
     board: { dad: [2.1, 0.65, 0.8, 0], emmy: [2.3, 0.65, 0.9, 1] },
     sounds: [[0.3, 'hello'], [1.4, 'life']],
+    mouth: t => (t < 1.35 ? shut(ramp(0.25, 0.5, t) - ramp(1.1, 1.3, t)) : shout(hop(1.35, 2.0, t))),
     pose(t, a) {
       const bow = ramp(0.25, 0.65, t) - ramp(1.0, 1.3, t), cheer = ramp(1.35, 1.5, t);
       return {
@@ -101,6 +121,12 @@ const ACTS = [
   { // 6. Emmy does a backflip. Papa tries it too...
     board: { emmy: [2.75, 0.65, 0.9, 0], dad: [2.95, 0.65, 0.7, 0] },
     sounds: [[0.3, 'jump'], [1.3, 'jump'], [1.75, 'land', { hard: 1 }], [1.8, 'bounce']],
+    mouth(t, a) {
+      if (a.who === 'emmy') return t < 0.95 ? whoa(hop(0.2, 0.95, t)) : t < 1.75 ? shout(ramp(0.95, 1.1, t) - ramp(1.55, 1.75, t)) : laugh(ramp(1.8, 2.0, t) - ramp(2.5, 2.7, t), t);
+      if (t < 1.3) return mouth(ramp(1.0, 1.2, t), 0.35, 0.5, 1);                                  // deep breath...
+      if (t < 1.75) return whoa(1);                                                               // whoooaa!
+      return mouth(1 - ramp(2.4, 2.7, t), 0.25 + Math.abs(Math.sin(t * 9)) * 0.2, 1.1);            // ouch
+    },
     pose(t, a) {
       if (a.who === 'emmy') {
         const ta = ramp(0.95, 1.1, t) - ramp(1.6, 1.75, t), laugh = ramp(1.85, 2.0, t) - ramp(2.5, 2.7, t);
@@ -122,6 +148,10 @@ const ACTS = [
   { // 7. Warming up with jumping jacks
     board: { dad: [2.3, 0.65, 0.8, 0], emmy: [2.5, 0.65, 0.9, 0] },
     sounds: [[0.2, 'tick'], [0.75, 'tick'], [1.3, 'tick'], [1.85, 'tick'], [2.1, 'flex']],
+    mouth(t, a) { // puffing
+      const late = a.who === 'dad' ? 0.1 : 0, n = Math.min(3, Math.max(0, (t - 0.2 - late) / 0.6)), o = (1 - Math.cos(n * Math.PI * 2)) / 2;
+      return mouth(n > 0 && n < 3 ? 1 : 0, 0.3 + o * 0.6, 1 - o * 0.5, o);
+    },
     pose(t, a) {
       const late = a.who === 'dad' ? 0.1 : 0; // Papa can't quite keep up
       const n = Math.min(3, Math.max(0, (t - 0.2 - late) / 0.6)), o = (1 - Math.cos(n * Math.PI * 2)) / 2;
@@ -131,6 +161,7 @@ const ACTS = [
   { // 8. Emmy is an aeroplane, flying rounds about Papa
     board: { dad: [2.4, 0.65, 0.8, 0], emmy: [2.45, 0.7, 1.0, 0] },
     sounds: [[0.25, 'launch'], [1.2, 'launch']],
+    mouth: (t, a) => (a.who === 'emmy' ? mouth(ramp(0.1, 0.35, t) - ramp(2.1, 2.35, t), 0.9 + Math.sin(t * 18) * 0.25, 0.75, 0.7) : laugh(ramp(0.2, 0.4, t) - ramp(2.1, 2.3, t), t)), // nyeeeow!
     pose(t, a) {
       const th = ramp(0.2, 2.2, t) * Math.PI * 4, fly = ramp(0.1, 0.35, t) - ramp(2.1, 2.35, t);
       if (a.who === 'emmy') {
@@ -146,6 +177,11 @@ const ACTS = [
   { // 9. Papa throws Emmy up into the air
     board: { dad: [2.5, 0.65, 0.8, 0], emmy: [2.7, 0.65, 0.9, 1] },
     sounds: [[0.5, 'jump'], [0.85, 'launch'], [1.6, 'bounce'], [2.1, 'life']],
+    mouth(t, a) {
+      if (t > 2.05) return shout(ramp(2.05, 2.25, t));
+      if (a.who === 'emmy') return whoa(hop(0.75, 1.75, t));
+      return t < 0.95 ? mouth(ramp(0.5, 0.75, t), 0.35, 1.1) : shout(ramp(0.95, 1.1, t) - ramp(1.5, 1.7, t)); // heave... ho!
+    },
     pose(t, a) {
       const there = ramp(0.1, 0.5, t) - ramp(2.1, 2.4, t), lift = ramp(0.5, 0.8, t) - ramp(1.7, 2.05, t);
       const air = hop(0.85, 1.6, t), cheer = ramp(2.1, 2.3, t);
@@ -162,6 +198,10 @@ const ACTS = [
   { // 10. Rock, paper, scissors! Emmy wins
     board: { emmy: [2.55, 0.65, 1.0, 1], dad: [2.85, 0.65, 0.6, 0] },
     sounds: [[0.7, 'tick'], [1.0, 'tick'], [1.3, 'tick'], [1.7, 'life']],
+    mouth(t, a) {
+      if (t < 1.6) return talk(t > 0.5 && t < 1.5 ? 1 : 0, t);                                     // rock, paper, scissors
+      return a.who === 'emmy' ? shout(ramp(1.7, 1.9, t)) : mouth(ramp(1.7, 1.95, t), 0.35, 0.45, 0.8); // yeah! / aww
+    },
     pose(t, a) {
       const dad = a.who === 'dad', turn = ramp(0.15, 0.45, t) - ramp(1.65, 1.9, t), after = ramp(1.75, 1.95, t);
       const shake = t > 0.55 && t < 1.45 ? Math.abs(Math.sin((t - 0.55) / 0.3 * Math.PI)) : 0; // three times
@@ -236,6 +276,7 @@ export function createIntro({ world, slope, ground, players, guests, centerX, se
     u.legR.rotation.set(s - legs - (p.bow ?? 0), 0, p.legsZ ?? 0);
     u.armL.rotation.set(lerp(p.armLx ?? 0, -0.95, sitting), 0, lerp(p.armLz ?? -0.12, -0.18, sitting));
     u.armR.rotation.set(lerp(p.armRx ?? 0, -0.95, sitting), 0, lerp(p.armRz ?? 0.12, 0.18, sitting));
+    u.mouth.pose(p.open, p.wide, p.round);
   }
   const where = (a, p) => {
     const x = centerX + (p.x ?? a.side * 0.6), z = homeZ + (p.z ?? 0);
@@ -248,6 +289,7 @@ export function createIntro({ world, slope, ground, players, guests, centerX, se
     u.body.scale.setScalar(1);
     u.body.position.set(0, 0, 0);
     u.head.rotation.set(0, 0, 0);
+    u.mouth.pose();
     a.model.rotation.order = 'YXZ';
     a.pl.sledGroup.add(a.model);
     seat(a.pl, a.rider);
@@ -260,7 +302,7 @@ export function createIntro({ world, slope, ground, players, guests, centerX, se
     const [start, long, high, turns] = A.board[a.who];
     if (t < start) {
       const p = A.pose(t, a);
-      apply(a, p);
+      apply(a, { ...p, ...A.mouth(t, a) });
       a.model.position.copy(where(a, p));
       a.model.rotation.set(-slope, p.yaw ?? FRONT, 0);
       return;
@@ -276,7 +318,7 @@ export function createIntro({ world, slope, ground, players, guests, centerX, se
       a.model.position.y += Math.sin(k * Math.PI) * high;
       const yaw = p.yaw ?? FRONT, end = FRONT + Math.PI * 2 * (Math.round((yaw - FRONT) / (Math.PI * 2)) + turns);
       a.model.rotation.set(-slope * (1 - e), lerp(yaw, end, e), 0);
-      apply(a, { armLz: -0.12 - Math.sin(k * Math.PI) * 1.8, armRz: 0.12 + Math.sin(k * Math.PI) * 1.8 }, ramp(0.35, 1, k));
+      apply(a, { ...shout(Math.sin(k * Math.PI)), armLz: -0.12 - Math.sin(k * Math.PI) * 1.8, armRz: 0.12 + Math.sin(k * Math.PI) * 1.8 }, ramp(0.35, 1, k));
     } else { // not riding: step aside and wave goodbye
       const k = ramp(start, start + 0.9, t), done = k >= 1;
       const x = lerp(from.x, centerX + a.side * 2.6, k), z = lerp(from.z, homeZ - 0.6, k);
@@ -285,7 +327,7 @@ export function createIntro({ world, slope, ground, players, guests, centerX, se
       const face = lerp(lerp(yaw, a.side * Math.PI / 2, ramp(start, start + 0.2, t)), -a.side * 0.35, ramp(start + 0.8, start + 1.1, t));
       a.model.rotation.set(-slope, face, 0);
       const up = ramp(start + 0.9, start + 1.2, t);
-      apply(a, { legs: done ? 0 : Math.sin(t * 16) * 0.55, armRz: lerp(0.12, 2.55 + Math.sin(t * 13) * 0.38, up), headZ: Math.sin(t * 5) * 0.1 * up });
+      apply(a, { ...talk(up * 0.8, t), legs: done ? 0 : Math.sin(t * 16) * 0.55, armRz: lerp(0.12, 2.55 + Math.sin(t * 13) * 0.38, up), headZ: Math.sin(t * 5) * 0.1 * up });
     }
   }
 
