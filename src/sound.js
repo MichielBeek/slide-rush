@@ -143,6 +143,9 @@ const SFX = {
     notes.forEach((n, i) => { tone({ type: 'triangle', f: note(n), dur: 0.5, vol: 0.14, at: i * 0.11 }); tone({ type: 'sine', f: note(n + 12), dur: 0.6, vol: 0.05, at: i * 0.11 }); });
     noise({ dur: 0.8, vol: 0.06, type: 'highpass', f: 6000, at: notes.length * 0.11 });
   },
+  hello: () => { tone({ type: 'sine', f: note(79), to: note(86), dur: 0.16, vol: 0.13 }); tone({ type: 'sine', f: note(86), to: note(83), dur: 0.26, vol: 0.13, at: 0.18 }); }, // a happy whistle
+  clap: () => { noise({ dur: 0.09, vol: 0.5, type: 'bandpass', f: 1800, to: 1200, q: 0.8 }); [84, 88, 91].forEach((n, i) => tone({ type: 'triangle', f: note(n), dur: 0.3, vol: 0.1, at: 0.04 + i * 0.05 })); },
+  flex: () => { tone({ type: 'sawtooth', f: 110, to: 165, dur: 0.22, vol: 0.12, filter: 900 }); tone({ type: 'sine', f: note(91), dur: 0.2, vol: 0.06, at: 0.12 }); },
   bounce: () => { tone({ type: 'sine', f: 180, to: 760, dur: 0.22, vol: 0.22 }); tone({ type: 'triangle', f: 240, to: 980, dur: 0.16, vol: 0.1, at: 0.05 }); },
   tick: () => tone({ type: 'square', f: 1800, dur: 0.025, vol: 0.025 }),
   pause: () => tone({ type: 'triangle', f: 660, to: 330, dur: 0.15, vol: 0.1 }),

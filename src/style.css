@@ -876,3 +876,13 @@ body[data-world="moon"] #patch-warning { background: linear-gradient(180deg, #a9
   .cards .card:not(.selected) { display: none; }
   .sound-toggles { display: none; }
 }
+
+/* ---------- the little show before a ride ---------- */
+#hud, #ride-hint { transition: opacity 0.4s; }
+.intro #hud, .intro #ride-hint { opacity: 0; }
+#skip-intro {
+  position: fixed; left: 50%; bottom: 1.6rem; transform: translateX(-50%); z-index: 20; pointer-events: none; white-space: nowrap;
+  font: 700 0.95rem var(--body, inherit); color: #fff; background: rgba(27, 18, 56, 0.6); border-radius: 999px; padding: 0.45rem 1.1rem;
+  opacity: 0; transition: opacity 0.3s;
+}
+.intro #skip-intro { opacity: 1; transition-delay: 0.6s; }

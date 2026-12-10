@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
 import { buildClouds, buildDistanceSign, buildGift, buildHeart } from './props.js';
+import { createIntro } from './intro.js';
 import { buildArch } from './arches.js';
 import { worldById, skyTexture, makeMover } from './worlds.js';
 import { sledById } from './sleds.js';
@@ -207,7 +208,7 @@ function sit(rider, spread = 0) {
  */
 export function createRide({
   mode = 'solo', riderId = 'dad', worldId = 'snow', sleds = {}, names = {}, colors = {}, front = 'emmy',
-  onGameOver, onCountdown, onEvent,
+  onGameOver, onCountdown, onEvent, onIntro, introAct,
 }) {
   const W = worldById(worldId);
   TERRAIN = W.terrain;
@@ -658,7 +659,7 @@ export function createRide({
     }
   }
   // Hearts: an extra life in Duo, now and then
-  let nextHeartD = rand(130, 220);
+  let nextHeartD = rand(65, 110);
   function spawnHeart(d) {
     const z = -d;
     if (cracks.some(c => z < c.near + 5 && z > c.far - 5)) return false;
@@ -854,11 +855,12 @@ export function createRide({
     return pl;
   }
   function resetRiders(pl) {
-    for (const r of pl.riders) {
-      sit(r.model, r.spread || 0);
-      r.model.rotation.set(0, Math.PI, 0); // face downhill
-      r.model.position.set(0, pl.sled.userData.deckTop, r.seatZ);
-    }
+    for (const r of pl.riders) seatRider(pl, r);
+  }
+  function seatRider(pl, r) {
+    sit(r.model, r.spread || 0);
+    r.model.rotation.set(0, Math.PI, 0); // face downhill
+    r.model.position.set(0, pl.sled.userData.deckTop, r.seatZ);
   }
 
   const players = [];
@@ -878,6 +880,18 @@ export function createRide({
     const cfg = RIDERS[riderId];
     players.push(makePlayer(riderId, cfg, KEYS.solo, [{ who: riderId, create: cfg.create, seatZ: cfg.seatZ }], c0));
   }
+  // The show before the ride starts
+  let introOn = true;
+  const intro = createIntro({
+    world, slope: SLOPE, ground: groundHeight, players, centerX: c0, act: introAct,
+    guests: mode === 'solo' ? [riderId === 'dad' ? { who: 'emmy', model: createEmmy() } : { who: 'dad', model: createDad() }] : [],
+    seat: seatRider,
+    onSound: (name, data) => onEvent?.('introSound', { name, data }),
+  });
+  function skipIntro() { intro.skip(); if (introOn) { introOn = false; camera.fov = 60; placeCamera(0, true); onIntro?.(false); } }
+  function onSkipClick(e) { if (introOn && intro.time > 0.3 && !e.target.closest?.('button')) skipIntro(); }
+  window.addEventListener('pointerdown', onSkipClick);
+
   let lives = mode === 'duo' ? DUO_LIVES : 1;
   const maxLives = lives;
 
@@ -886,6 +900,10 @@ export function createRide({
   function onKeyDown(e) {
     if (e.target instanceof HTMLInputElement) return;
     if (ALL_GAME_KEYS.includes(e.code)) e.preventDefault();
+    if (introOn) { // any key skips the show (but P pauses and Esc goes to the menu)
+      if (!e.repeat && intro.time > 0.3 && e.code !== 'KeyP' && e.code !== 'Escape') skipIntro();
+      return;
+    }
     if (!keys.has(e.code)) {
       for (const pl of players) if (pl.controls.jump.includes(e.code)) pl.jumpQueued = 0.16; // still counts if pressed just before landing
     }
@@ -984,7 +1002,7 @@ export function createRide({
     }
     while (-nextSignM > frontZ - 170) { spawnSign(nextSignM); nextSignM += 50; }
     while (nextGiftZ > frontZ - 120) { spawnGiftLine(nextGiftZ); nextGiftZ -= rand(24, 42); }
-    while (mode === 'duo' && nextHeartD < d + 115) nextHeartD += spawnHeart(nextHeartD) ? rand(220, 360) : 6;
+    while (mode === 'duo' && nextHeartD < d + 115) nextHeartD += spawnHeart(nextHeartD) ? rand(110, 180) : 6;
     // Scenery never moves: work out its place once, instead of every frame (saves a lot of time)
     for (let i = decor.length - 1; i >= 0 && !decor[i].userData.frozen; i--) {
       decor[i].userData.frozen = true;
@@ -1206,7 +1224,8 @@ export function createRide({
     // The sun (and its shadows) follow the riders; mountains stay on the horizon
     world.localToWorld(tmp.set(cx, alt, cz - 6));
     sun.target.position.copy(tmp);
-    sun.position.copy(tmp).add(new THREE.Vector3(8, 18, 6));
+    sun.position.copy(tmp).add(new THREE.Vector3(8, 18, introOn ? THREE.MathUtils.lerp(-16, 6, intro.swing) : 6)); // (in the show it shines on their faces)
+    if (introOn) intro.aim(camera, camPos, camLook);
     mountains.position.set(camera.position.x, camera.position.y - VALLEY_DEPTH, camera.position.z);
     valley.position.copy(mountains.position);
     sky.position.copy(mountains.position);
@@ -1238,7 +1257,7 @@ export function createRide({
 
     pl.riders.forEach((r, i) => {
       const u = r.model.userData;
-      if (!pl.crashed) {
+      if (r.acting) { /* busy with the show: intro.js moves them */ } else if (!pl.crashed) {
         const steer = pl.vx / c.steerMax;
         const myLean = r.front ? pl.lean : steer;
         u.head.rotation.y = -steer * 0.35;
@@ -1274,7 +1293,9 @@ export function createRide({
     surfaceTime.value = time;
 
     // ----- countdown -----
-    if (countdown > 0) {
+    intro.update(dt);
+    if (introOn && intro.over) { introOn = false; onIntro?.(false); }
+    if (countdown > 0 && !introOn) {
       countdown -= dt;
       const n = countdown > 2.6 ? 3 : countdown > 1.6 ? 2 : countdown > 0.6 ? 1 : 'Go!';
       if (n !== lastCount) { lastCount = n; onCountdown?.(n); }
@@ -1386,7 +1407,9 @@ export function createRide({
   updateGround(players[0].x, 0);
   updatePiste(0, 0);
   for (const pl of players) { pl.alt = groundHeight(pl.x, pl.z); animatePlayer(pl, 0); }
+  intro.update(0);
   placeCamera(0, true);
+  onIntro?.(true);
 
   return {
     scene,
@@ -1405,6 +1428,8 @@ export function createRide({
     get grounded() { return players.some(p => !p.airborne && !p.crashed); },
     get running() { return countdown <= 0 && lives > 0; },
     sleds: players.map(p => p.sledDef),
+    skipIntro,
+    get introAct() { return introOn ? intro.act : null; },
     debug: { players, cracks, obstacles, gifts }, // for testing in the browser console
     dispose() {
       for (const o of decor) if (o.userData.own) disposeOwn(o);
@@ -1414,6 +1439,7 @@ export function createRide({
       for (const pl of players) { pl.trail.mesh.geometry.dispose(); pl.trail.mesh.material.dispose(); }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('pointerdown', onSkipClick);
       window.removeEventListener('blur', onBlur);
     },
   };

@@ -781,12 +781,17 @@ function startRide() {
     sleds: { ...sledChoice },
     names: { dad: nameOf('dad'), emmy: nameOf('emmy') },
     colors: RIDER_COLORS,
+    onIntro: on => {
+      document.body.classList.toggle('intro', on);
+      hintTimer = 0;
+    },
     onCountdown: n => {
       ui.countdown.innerHTML = n == null ? '' : `<span>${n === 'Go!' ? t('go') : n}</span>`;
       ui.countdown.classList.toggle('go', n === 'Go!');
       if (n != null) { restartAnim(ui.countdown, 'pop'); sound.play(n === 'Go!' ? 'go' : 'count'); }
     },
     onEvent: (type, data) => {
+      if (type === 'introSound') sound.play(data.name, data.data);
       if (type === 'gift') {
         ui.gifts.textContent = data.count;
         restartAnim(ui.giftChip, 'bump');
