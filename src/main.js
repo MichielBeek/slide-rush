@@ -781,6 +781,7 @@ function startRide() {
       if (type === 'crackClear') pow('crack', { force: true });
       if (type === 'crackAhead' && data.first) showToast(t('crackTitle'), t('crackSub'), 'level');
       if (type === 'jump') { sound.play('jump'); if (Math.random() < 0.35) pow('jump'); }
+      if (type === 'bounce') { sound.play('bounce'); pow('bounce', { force: true }); }
       if (type === 'launch') { sound.play('launch'); pow('launch'); }
       if (type === 'land' && data.hard > 0.25) { sound.play('land', data); if (data.hard > 0.75) pow('land'); }
     },

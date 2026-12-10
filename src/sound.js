@@ -142,6 +142,7 @@ const SFX = {
     notes.forEach((n, i) => { tone({ type: 'triangle', f: note(n), dur: 0.5, vol: 0.14, at: i * 0.11 }); tone({ type: 'sine', f: note(n + 12), dur: 0.6, vol: 0.05, at: i * 0.11 }); });
     noise({ dur: 0.8, vol: 0.06, type: 'highpass', f: 6000, at: notes.length * 0.11 });
   },
+  bounce: () => { tone({ type: 'sine', f: 180, to: 760, dur: 0.22, vol: 0.22 }); tone({ type: 'triangle', f: 240, to: 980, dur: 0.16, vol: 0.1, at: 0.05 }); },
   tick: () => tone({ type: 'square', f: 1800, dur: 0.025, vol: 0.025 }),
   pause: () => tone({ type: 'triangle', f: 660, to: 330, dur: 0.15, vol: 0.1 }),
 };

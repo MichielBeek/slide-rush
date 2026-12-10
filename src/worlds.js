@@ -1,10 +1,11 @@
-// The seven worlds. Each one says how its sky, ground, weather, scenery and
+// The six worlds. Each one says how its sky, ground, weather, scenery and
 // obstacles look. The obstacle *roles* are the same everywhere (something tall,
 // something low you can jump, a wide thing, a thing that moves...), so the
 // gameplay stays fair while each world looks different.
 import * as THREE from 'three';
+import { toon } from './toon.js';
 import {
-  pick, makeTexture, randomTree, trackTree, buildSnowman, buildRock, buildLog, buildCrates, buildFence,
+  pick, rand, mesh, makeTexture, randomTree, trackTree, buildSnowman, buildRock, buildLog, buildCrates, buildFence,
   buildIgloo, buildPenguin, buildKicker, buildRamp, buildIce, buildMarker, buildMound, buildCabin,
   buildSideFence, buildMountains,
 } from './props.js';
@@ -460,6 +461,79 @@ const MOONWORLD = {
 export const WORLDS = { snow: SNOW, dunes: DUNES, junk: JUNKYARD, volcano: VOLCANO, candy: CANDYLAND, moon: MOONWORLD };
 export const WORLD_LIST = [SNOW, DUNES, JUNKYARD, VOLCANO, CANDYLAND, MOONWORLD];
 export const worldById = id => WORLDS[id] || SNOW;
+
+// ---------------------------------------------------------------------
+//  More things that move: besides its own mover, every world has a few extra
+// ---------------------------------------------------------------------
+// A running animal: faces where it goes, hops and wobbles
+const runner = (hop = 0.22, speed = 13) => (o, t, dt, dx) => {
+  if (Math.abs(dx) > dt * 0.4) {
+    const face = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    o.mesh.rotation.y += (face - o.mesh.rotation.y) * Math.min(1, dt * 8);
+  }
+  o.mesh.position.y += Math.abs(Math.sin(t * speed + o.phase)) * hop;
+  o.mesh.rotation.z = Math.sin(t * speed + o.phase) * 0.12;
+};
+// A ball-like thing: the model goes in a spinning 'ball' group
+function rolling(inner, radius) {
+  const g = new THREE.Group(), ball = new THREE.Group();
+  ball.name = 'ball';
+  ball.add(inner);
+  ball.position.y = radius;
+  g.add(ball);
+  return g;
+}
+const snowball = variants(() => {
+  const g = new THREE.Group(), white = toon(0xf6faff, { outlineColor: 0x5f7fae }), ice = toon(0xd3e4f7, { outline: false });
+  g.add(mesh(new THREE.IcosahedronGeometry(0.62, 2), white));
+  for (let i = 0; i < 9; i++) { // dents and twigs, so you see it roll
+    const v = new THREE.Vector3().randomDirection();
+    g.add(mesh(new THREE.SphereGeometry(rand(0.1, 0.18), 8, 6), ice, v.x * 0.55, v.y * 0.55, v.z * 0.55));
+  }
+  for (let i = 0; i < 3; i++) {
+    const v = new THREE.Vector3().randomDirection(), tw = mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.4, 5), toon(0x6b4a33), v.x * 0.68, v.y * 0.68, v.z * 0.68);
+    tw.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
+    g.add(tw);
+  }
+  return rolling(g, 0.62);
+}, 2);
+const rollBarrel = variants(() => {
+  const b = buildBarrel(), h = new THREE.Box3().setFromObject(b).max.y;
+  b.rotation.x = Math.PI / 2; b.position.z = -h / 2;
+  return rolling(b, 0.34);
+}, 3);
+const ufo = variants(() => {
+  const g = new THREE.Group(), body = new THREE.Group();
+  body.name = 'body';
+  const metal = toon(0xb9c2d8, { outlineColor: 0x2a2f4e }), glow = toon(0x7dffb0, { emissive: 0x2fbf70, outline: false });
+  body.add(mesh(new THREE.SphereGeometry(0.72, 24, 12).scale(1, 0.3, 1), metal, 0, 0.75, 0));
+  body.add(mesh(new THREE.SphereGeometry(0.36, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), toon(0x9fe8ff, { emissive: 0x1a5a70, outlineColor: 0x2a4f70 }), 0, 0.86, 0));
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; body.add(mesh(new THREE.SphereGeometry(0.07, 8, 6), glow, Math.cos(a) * 0.62, 0.72, Math.sin(a) * 0.62)); }
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.7, 20, 1, true), toon(0x9dffc8, { opacity: 0.3, emissive: 0x4fe090, side: THREE.DoubleSide }));
+  beam.position.y = 0.35;
+  body.add(beam);
+  g.add(body);
+  return g;
+}, 1);
+const hover = (o, t) => {
+  const b = o.mesh.getObjectByName('body');
+  b.position.y = Math.sin(t * 3 + o.phase) * 0.12;
+  b.rotation.y = t * 2.2;
+  b.rotation.z = Math.sin(t * 2 + o.phase) * 0.14;
+};
+const EXTRA_MOVERS = {
+  snow: [() => ({ mesh: snowball(), r: 0.55, h: 99, animate: rollBall(0.62, 0.06, 6) })],
+  dunes: [() => ({ mesh: scaled(meerkat(), 1.35), r: 0.42, h: 99, animate: runner(0.25) })],
+  junk: [() => ({ mesh: scaled(raccoon(), 1.35), r: 0.45, h: 99, animate: runner(0.2) }), () => ({ mesh: rollBarrel(), r: 0.5, h: 99, animate: rollBall(0.34, 0.04, 8) })],
+  volcano: [() => ({ mesh: scaled(lizard(), 2.4), r: 0.55, h: 99, animate: runner(0.12, 16) })],
+  candy: [() => ({ mesh: scaled(gummy(), 1.5), r: 0.5, h: 99, animate: runner(0.45, 8) })],
+  moon: [() => ({ mesh: ufo(), r: 0.65, h: 99, animate: hover })],
+};
+function scaled(m, k) { m.scale.setScalar(k); return m; }
+/** One of this world's moving things */
+export function makeMover(W) {
+  return pick([W.obstacles.mover, ...(EXTRA_MOVERS[W.id] || [])])();
+}
 
 /** Sky gradient texture for a world */
 export function skyTexture(world) {

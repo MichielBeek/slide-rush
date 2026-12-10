@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
 import { buildClouds, buildDistanceSign, buildMilestoneArch, buildGift } from './props.js';
-import { worldById, skyTexture } from './worlds.js';
+import { worldById, skyTexture, makeMover } from './worlds.js';
 import { sledById } from './sleds.js';
 import { buildCrack, buildWarningFlag } from './cracks.js';
 import { enhanceSurface, surfaceTime } from './surface.js';
@@ -426,7 +426,7 @@ export function createRide({
       ['tree', 0.2], ['statue', 0.2], ['rock', 0.18],
       ['kicker', d > 40 ? 0.07 : 0], ['ramp', 0.08],
       ['patch', d > 100 ? 0.1 : 0], ['crates', d > 120 ? 0.1 : 0], ['log', d > 150 ? 0.1 : 0],
-      ['mover', d > 200 ? 0.08 : 0], ['big', d > 300 ? 0.06 : 0], ['fence', d > 400 ? 0.08 : 0],
+      ['mover', d > 300 ? 0.3 : d > 70 ? 0.22 : 0], ['big', d > 300 ? 0.06 : 0], ['fence', d > 400 ? 0.08 : 0],
     ];
     const total = weights.reduce((a, [, w]) => a + w, 0);
     let r = Math.random() * total;
@@ -443,7 +443,14 @@ export function createRide({
         o.mesh.rotation.y = rand(-0.3, 0.3);
         return o;
       }
-      case 'mover': return { ...O.mover(), mover: true, amp: rand(1.2, 2.2), freq: rand(0.7, 1.3), phase: Math.random() * 6 };
+      case 'mover': {
+        const o = { ...makeMover(W), mover: true, phase: Math.random() * 6 };
+        const r = Math.random();
+        if (r < 0.4) Object.assign(o, { amp: rand(1.2, 2.2), freq: rand(0.8, 1.4) });                      // side to side
+        else if (r < 0.75) Object.assign(o, { amp: rand(2.8, 4), freq: rand(0.6, 1) });                    // far from side to side
+        else Object.assign(o, { amp: rand(1.4, 2), freq: rand(1, 1.5), ampZ: rand(1.5, 2.5) });            // in circles
+        return o;
+      }
       case 'kicker': return { ...O.kicker(), launch: speed => 4.5 + speed * 0.05 };
       case 'ramp': return { ...O.ramp(), launch: speed => 7 + speed * 0.08 };
       case 'patch': { const o = O.patch(x, z, groundHeight); o.mesh.userData.own = true; return { ...o, patch: true }; }
@@ -463,11 +470,19 @@ export function createRide({
     const r = Math.random();
     return r < p3 ? 3 : r < p3 + p2 ? 2 : 1;
   }
+  // How high things really are, so you can land on top of them (trees stay too tall for that)
+  const box = new THREE.Box3();
+  function setHeight(o, type) {
+    if (type === 'tree' || o.patch || o.launch || !(o.h > 90)) return;
+    o.h = Math.min(2.4, box.setFromObject(o.mesh).max.y * 0.85);
+  }
   function spawnRow(z) {
     const d = -z;
     // keep the milestone arches clear
     if (Math.abs(d - previousMilestone(d + 6)) < 6) return;
     const cx = trackCenter(z);
+    // sometimes something runs or rolls right across the track as you get close
+    if (d > 130 && Math.random() < 0.14) { spawnCrosser(z); return; }
     const count = rowCount(d);
     const used = [];
     let hasWide = false;
@@ -487,7 +502,8 @@ export function createRide({
       used.push({ x, half: h });
       const oz = z + (Math.random() - 0.5) * 2;
       if (type === 'patch') o = makeObstacle(type, d, x, oz);
-      Object.assign(o, { type, x, z: oz, x0: x });
+      setHeight(o, type);
+      Object.assign(o, { type, x, z: oz, x0: x, z0: oz });
       o.mesh.position.set(x, groundHeight(x, oz), oz);
       const pitch = Math.atan((groundHeight(x, oz + 0.7) - groundHeight(x, oz - 0.7)) / -1.4);
       if (!STAND[type] && type !== 'patch') o.mesh.rotation.x = pitch; // lies flat on the bumps
@@ -495,6 +511,20 @@ export function createRide({
       world.add(o.mesh);
       obstacles.push(o);
     }
+  }
+
+  // Waits on the bank, then crosses the whole track
+  const BANK = HALF_WIDTH + 1.5;
+  function spawnCrosser(z) {
+    const o = { ...makeMover(W), mover: true, crosser: true, type: 'mover', phase: Math.random() * 6, lead: rand(1.5, 2.8) };
+    setHeight(o, 'mover');
+    o.side = Math.random() < 0.5 ? -1 : 1;
+    o.off = -o.side * BANK;
+    o.x = o.x0 = trackCenter(z) + o.off; o.z = o.z0 = z;
+    o.mesh.rotation.x = -SLOPE * STAND.mover;
+    o.mesh.position.set(o.x, groundHeight(o.x, z), z);
+    world.add(o.mesh);
+    obstacles.push(o);
   }
 
   // ---------- cracks to jump over ----------
@@ -840,7 +870,7 @@ export function createRide({
   let time = 0;
   let shake = 0;
   let topSpeed = 0;
-  let jumps = 0;
+  let jumps = 0, bounces = 0;
   let warnedOnce = false;
 
   function crash(pl, pit = null) {
@@ -862,6 +892,21 @@ export function createRide({
     shake = 0.5;
     emitSpray(pl, 60, 2.2);
     onEvent?.('crash', { by: pl.id, livesLeft: lives });
+  }
+
+  // Boing! Off the top of an obstacle (press jump at that moment to go even higher)
+  function bounce(pl, o) {
+    const extra = pl.jumpQueued > 0 ? 1.8 : 0;
+    pl.alt = Math.max(pl.alt, groundHeight(pl.x, pl.z) + o.h);
+    pl.vy = (Math.min(7.2, 4.9 + Math.abs(Math.min(0, pl.vy)) * 0.3) + extra) * Math.sqrt(W.gravity ?? 1);
+    pl.airborne = true;
+    pl.jumpQueued = 0;
+    pl.bouncedOn = o; pl.bounceTime = 0.35; // it can't hurt you while you bounce away
+    pl.squash = 0.25;
+    o.squish = 0.35;                        // the object dents for a moment
+    bounces++;
+    emitSpray(pl, 24, 1.6);
+    onEvent?.('bounce', { by: pl.id });
   }
 
   // Duo: a crashed rider comes back next to the other one
@@ -1002,6 +1047,8 @@ export function createRide({
         }
       }
     }
+    pl.bounceTime = Math.max(0, (pl.bounceTime || 0) - dt);
+    if (!pl.bounceTime) pl.bouncedOn = null;
     pl.y = pl.alt - gh; // height above the snow (used for collisions)
 
     // Collisions
@@ -1017,10 +1064,13 @@ export function createRide({
         }
       } else if (o.patch) {
         // handled above
-      } else if (o.hw) { // log, fence, crates: a box
-        if (Math.abs(dx) < o.hw + 0.3 && Math.abs(dz) < o.hd + c.sled.length * 0.4 && pl.y < o.h) crash(pl);
-      } else if (Math.hypot(dx, dz) < o.r + 0.38 && pl.y < o.h) {
-        crash(pl);
+      } else if (pl.y < o.h && o !== pl.bouncedOn) {
+        const hit = o.hw ? Math.abs(dx) < o.hw + 0.3 && Math.abs(dz) < o.hd + c.sled.length * 0.4 // log, fence, crates: a box
+                         : Math.hypot(dx, dz) < o.r + 0.38;
+        if (!hit) continue;
+        // Coming down on top of it? Then you bounce off. Hitting its side is a crash.
+        const onTop = pl.airborne && o.h < 90 && pl.y > o.h * (pl.vy <= 0.5 ? 0.45 : 0.72);
+        if (onTop) bounce(pl, o); else crash(pl);
       }
     }
 
@@ -1260,16 +1310,30 @@ export function createRide({
     clouds.rotation.y += dt * 0.004;
   }
 
-  // Movers (penguins, tumbleweeds, tires) go from side to side across the track
+  // Movers: side to side, in circles, or (crossers) straight across as you get close
   function animateObstacles(dt) {
     for (const o of obstacles) {
+      if (o.squish > 0) { // dented by a bounce: springs back
+        o.squish = Math.max(0, o.squish - dt);
+        o.baseScale ??= o.mesh.scale.y;
+        o.mesh.scale.y = o.baseScale * (1 - 0.45 * Math.sin(o.squish / 0.35 * Math.PI) * (o.squish / 0.35));
+      }
       if (!o.mover) continue;
-      const t = time * o.freq + o.phase;
-      const nx = o.x0 + Math.sin(t) * o.amp;
+      let nx;
+      if (o.crosser) {
+        const pl = players.reduce((a, p) => (Math.abs(p.z - o.z) < Math.abs(a.z - o.z) ? p : a));
+        if (pl.z - o.z < Math.max(22, pl.speed * o.lead)) o.going = true;
+        if (o.going && Math.abs(o.off) <= BANK) o.off += o.side * Math.min(6.5, 4 + -o.z / 1200) * dt;
+        nx = trackCenter(o.z) + o.off;
+      } else {
+        const t = time * o.freq + o.phase;
+        nx = o.x0 + Math.sin(t) * o.amp;
+        if (o.ampZ) o.z = o.z0 + Math.cos(t) * o.ampZ;
+      }
       const dx = nx - o.x;
       o.x = nx;
       o.mesh.position.set(o.x, groundHeight(o.x, o.z), o.z);
-      W.animateMover(o, time, dt, dx);
+      (o.animate || W.animateMover)(o, time, dt, dx);
     }
   }
 
