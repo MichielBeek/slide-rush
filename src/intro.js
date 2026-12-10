@@ -1,5 +1,5 @@
 // The little show before every ride: Papa and Emmy greet you, climb on the sled,
-// and the camera swings around behind them. There are three versions.
+// and the camera swings around behind them. There are ten versions.
 import * as THREE from 'three';
 
 const lerp = THREE.MathUtils.lerp;
@@ -7,9 +7,11 @@ const ramp = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))
 const hop = (a, b, t) => (t > a && t < b ? Math.sin((t - a) / (b - a) * Math.PI) : 0);                         // up and down again
 const FRONT = Math.PI; // turned towards the camera (which is downhill)
 
-// ---------- the three acts ----------
+const SPEED = 1.5; // how fast the show plays
+
+// ---------- the acts ----------
 // pose(t, a) says how a character stands at time t. `a.who` is 'dad' or 'emmy', `a.side` -1 (Papa) or 1 (Emmy).
-// Arms: x = forwards (negative is up), z = sideways. `board` = when each one gets on.
+// Arms: x = forwards (negative is up), z = sideways. bow = bending forward, flip = a somersault. `board` = when each one gets on.
 const ACTS = [
   { // 1. Waving at you
     board: { dad: [2.3, 0.65, 0.8, 0], emmy: [2.55, 0.65, 0.9, 1] }, // [start, how long, how high, turns in the air]
@@ -71,13 +73,116 @@ const ACTS = [
       };
     },
   },
+  { // 4. Disco
+    board: { dad: [2.2, 0.65, 0.8, 0], emmy: [2.4, 0.65, 0.9, 1] },
+    sounds: [[0.2, 'hello'], [0.8, 'tick'], [1.2, 'tick'], [1.5, 'jump']],
+    pose(t, a) {
+      const on = ramp(0.1, 0.3, t) - ramp(1.95, 2.15, t), s = Math.sin(t * 8);
+      return {
+        x: a.side * 0.6 + s * 0.16 * on, hop: Math.abs(s) * 0.08 * on, roll: -s * 0.14 * on, headZ: s * 0.2 * on,
+        yaw: FRONT + ramp(1.5, 2.0, t) * Math.PI * 2,
+        armRz: 0.12 + on * (1.2 + s * 1.2), armLz: -0.12 - on * (1.2 - s * 1.2), // point left, point right
+        legs: s * 0.25 * on,
+      };
+    },
+  },
+  { // 5. A bow, like real artists
+    board: { dad: [2.1, 0.65, 0.8, 0], emmy: [2.3, 0.65, 0.9, 1] },
+    sounds: [[0.3, 'hello'], [1.4, 'life']],
+    pose(t, a) {
+      const bow = ramp(0.25, 0.65, t) - ramp(1.0, 1.3, t), cheer = ramp(1.35, 1.5, t);
+      return {
+        bow: bow * (a.who === 'dad' ? 1.0 : 1.15),
+        armRx: -bow * 0.7, armLx: bow * 0.9, armLz: -0.12 - bow * 0.5 - cheer * 2.2, armRz: 0.12 - bow * 0.5 + cheer * 2.2,
+        hop: hop(1.35, 1.8, t) * (a.who === 'dad' ? 0.15 : 0.3),
+      };
+    },
+  },
+  { // 6. Emmy does a backflip. Papa tries it too...
+    board: { emmy: [2.75, 0.65, 0.9, 0], dad: [2.95, 0.65, 0.7, 0] },
+    sounds: [[0.3, 'jump'], [1.3, 'jump'], [1.75, 'land', { hard: 1 }], [1.8, 'bounce']],
+    pose(t, a) {
+      if (a.who === 'emmy') {
+        const ta = ramp(0.95, 1.1, t) - ramp(1.6, 1.75, t), laugh = ramp(1.85, 2.0, t) - ramp(2.5, 2.7, t);
+        return {
+          hop: hop(0.3, 0.95, t) * 0.8 + laugh * Math.abs(Math.sin(t * 14)) * 0.07, flip: -ramp(0.3, 0.95, t) * Math.PI * 2,
+          armLz: -0.12 - ta * 2.3, armRz: 0.12 + ta * 2.3, armLx: -laugh * 0.9, armRx: -laugh * 0.9,
+          headY: -laugh * 0.5, headZ: laugh * Math.sin(t * 18) * 0.12,
+        };
+      }
+      const down = ramp(1.5, 1.78, t) - ramp(2.35, 2.65, t), wind = ramp(1.0, 1.25, t) - ramp(1.3, 1.45, t);
+      return {
+        hop: hop(1.3, 1.85, t) * 0.45 - down * 0.62, flip: -down * 1.15, // flat on his back, along the slope
+        headY: (ramp(0.3, 0.5, t) - ramp(0.9, 1.1, t)) * 0.5, headZ: down * Math.sin(t * 9) * 0.25,
+        armLx: wind * 0.8, armRx: wind * 0.8, armLz: -0.12 - down * 1.4, armRz: 0.12 + down * 1.4,
+        legs: down * Math.sin(t * 14) * 0.3,
+      };
+    },
+  },
+  { // 7. Warming up with jumping jacks
+    board: { dad: [2.3, 0.65, 0.8, 0], emmy: [2.5, 0.65, 0.9, 0] },
+    sounds: [[0.2, 'tick'], [0.75, 'tick'], [1.3, 'tick'], [1.85, 'tick'], [2.1, 'flex']],
+    pose(t, a) {
+      const late = a.who === 'dad' ? 0.1 : 0; // Papa can't quite keep up
+      const n = Math.min(3, Math.max(0, (t - 0.2 - late) / 0.6)), o = (1 - Math.cos(n * Math.PI * 2)) / 2;
+      return { legsZ: o * 0.45, armLz: -0.12 - o * 2.6, armRz: 0.12 + o * 2.6, hop: Math.abs(Math.sin(n * Math.PI * 2)) * (a.who === 'dad' ? 0.1 : 0.18) };
+    },
+  },
+  { // 8. Emmy is an aeroplane, flying rounds about Papa
+    board: { dad: [2.4, 0.65, 0.8, 0], emmy: [2.45, 0.7, 1.0, 0] },
+    sounds: [[0.25, 'launch'], [1.2, 'launch']],
+    pose(t, a) {
+      const th = ramp(0.2, 2.2, t) * Math.PI * 4, fly = ramp(0.1, 0.35, t) - ramp(2.1, 2.35, t);
+      if (a.who === 'emmy') {
+        return {
+          x: lerp(0.6, 1.1, ramp(0, 0.25, t)) * Math.cos(th), z: -Math.sin(th) * (Math.sin(th) > 0 ? 0.75 : 0.5),
+          yaw: FRONT + th, roll: fly * 0.35, armLz: -0.12 - fly * 1.45, armRz: 0.12 + fly * 1.45,
+          legs: Math.sin(t * 24) * 0.75 * fly, hop: fly * 0.06,
+        };
+      }
+      return { x: -0.6 * (1 - ramp(0, 0.4, t)), headY: Math.cos(th) * 0.6 * fly, headZ: Math.sin(th) * 0.12, armRz: 0.12 + fly * (2.3 + Math.sin(t * 14) * 0.3), hop: Math.abs(Math.sin(t * 8)) * 0.04 * fly };
+    },
+  },
+  { // 9. Papa throws Emmy up into the air
+    board: { dad: [2.5, 0.65, 0.8, 0], emmy: [2.7, 0.65, 0.9, 1] },
+    sounds: [[0.5, 'jump'], [0.85, 'launch'], [1.6, 'bounce'], [2.1, 'life']],
+    pose(t, a) {
+      const there = ramp(0.1, 0.5, t) - ramp(2.1, 2.4, t), lift = ramp(0.5, 0.8, t) - ramp(1.7, 2.05, t);
+      const air = hop(0.85, 1.6, t), cheer = ramp(2.1, 2.3, t);
+      if (a.who === 'emmy') {
+        return {
+          x: 0.6 * (1 - there), z: -0.42 * there, hop: lift * 0.7 + air * 0.8, yaw: FRONT + ramp(0.85, 1.6, t) * Math.PI * 2,
+          armLz: -0.12 - air * 1.6 - cheer * 2.3, armRz: 0.12 + air * 1.6 + cheer * 2.3, legs: air * Math.sin(t * 22) * 0.5 + (there < 1 && t < 0.5 ? Math.sin(t * 24) * 0.5 : 0),
+        };
+      }
+      const push = ramp(0.8, 0.95, t) - ramp(1.5, 1.7, t);
+      return { x: -0.6 * (1 - there), armLx: -lift * 2.1 - push * 0.7, armRx: -lift * 2.1 - push * 0.7, armLz: -0.12 - cheer * 2, armRz: 0.12 + cheer * 2 };
+    },
+  },
+  { // 10. Rock, paper, scissors! Emmy wins
+    board: { emmy: [2.55, 0.65, 1.0, 1], dad: [2.85, 0.65, 0.6, 0] },
+    sounds: [[0.7, 'tick'], [1.0, 'tick'], [1.3, 'tick'], [1.7, 'life']],
+    pose(t, a) {
+      const dad = a.who === 'dad', turn = ramp(0.15, 0.45, t) - ramp(1.65, 1.9, t), after = ramp(1.75, 1.95, t);
+      const shake = t > 0.55 && t < 1.45 ? Math.abs(Math.sin((t - 0.55) / 0.3 * Math.PI)) : 0; // three times
+      const p = { x: a.side * lerp(0.6, 0.55, turn), yaw: FRONT + a.side * turn * Math.PI / 2 };
+      p[dad ? 'armRx' : 'armLx'] = -turn * (1.0 + shake * 0.6 + (t > 1.45 ? 0.35 : 0));
+      if (dad) Object.assign(p, { headX: after * 0.45, headZ: after * Math.sin(t * 6) * 0.12, bow: after * 0.18 }); // aww
+      else Object.assign(p, { hop: after * Math.abs(Math.sin((t - 1.75) * 8)) * 0.25, armRz: 0.12 + after * 2.4, armLz: -0.12 - after * 2.4 });
+      return p;
+    },
+  },
 ];
 
+let bag = []; // you get to see all of them before one comes back
 let lastAct = -1;
-function pickAct() { // never the same one twice in a row
-  let i;
-  do i = Math.floor(Math.random() * ACTS.length); while (i === lastAct);
-  return (lastAct = i);
+function pickAct() {
+  if (!bag.length) {
+    bag = ACTS.map((_, i) => i);
+    for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+    if (bag[bag.length - 1] === lastAct) bag.reverse(); // not twice in a row either
+  }
+  return (lastAct = bag.pop());
 }
 
 /**
@@ -121,13 +226,14 @@ export function createIntro({ world, slope, ground, players, guests, centerX, se
 
   function apply(a, p, sitting = 0) {
     const u = a.model.userData;
-    u.body.position.y = (u.legRadius - u.hipY) * sitting;
-    u.body.rotation.set(0, 0, p.roll ?? 0);
+    const tip = (p.bow ?? 0) + (p.flip ?? 0); // these turn around the hips instead of the feet
+    u.body.rotation.set(tip, 0, p.roll ?? 0);
+    u.body.position.set(0, (u.legRadius - u.hipY) * sitting + u.hipY * (1 - Math.cos(tip)), -u.hipY * Math.sin(tip));
     u.body.scale.setScalar(p.big ?? 1);
-    u.head.rotation.set(0, p.headY ?? 0, p.headZ ?? 0);
+    u.head.rotation.set(p.headX ?? 0, p.headY ?? 0, p.headZ ?? 0);
     const legs = (p.legs ?? 0) * (1 - sitting), s = (-Math.PI / 2 + 0.08) * sitting;
-    u.legL.rotation.set(s + legs, 0, 0);
-    u.legR.rotation.set(s - legs, 0, 0);
+    u.legL.rotation.set(s + legs - (p.bow ?? 0), 0, -(p.legsZ ?? 0));
+    u.legR.rotation.set(s - legs - (p.bow ?? 0), 0, p.legsZ ?? 0);
     u.armL.rotation.set(lerp(p.armLx ?? 0, -0.95, sitting), 0, lerp(p.armLz ?? -0.12, -0.18, sitting));
     u.armR.rotation.set(lerp(p.armRx ?? 0, -0.95, sitting), 0, lerp(p.armRz ?? 0.12, 0.18, sitting));
   }
@@ -140,6 +246,7 @@ export function createIntro({ world, slope, ground, players, guests, centerX, se
     a.seated = true;
     const u = a.model.userData;
     u.body.scale.setScalar(1);
+    u.body.position.set(0, 0, 0);
     u.head.rotation.set(0, 0, 0);
     a.model.rotation.order = 'YXZ';
     a.pl.sledGroup.add(a.model);
@@ -174,7 +281,7 @@ export function createIntro({ world, slope, ground, players, guests, centerX, se
       const k = ramp(start, start + 0.9, t), done = k >= 1;
       const x = lerp(from.x, centerX + a.side * 2.6, k), z = lerp(from.z, homeZ - 0.6, k);
       a.model.position.set(x, ground(x, z) + (done ? Math.abs(Math.sin(t * 6)) * 0.08 : 0), z);
-      const yaw = p.yaw ?? FRONT;
+      const yaw = FRONT + Math.atan2(Math.sin((p.yaw ?? FRONT) - FRONT), Math.cos((p.yaw ?? FRONT) - FRONT)); // without the extra spins
       const face = lerp(lerp(yaw, a.side * Math.PI / 2, ramp(start, start + 0.2, t)), -a.side * 0.35, ramp(start + 0.8, start + 1.1, t));
       a.model.rotation.set(-slope, face, 0);
       const up = ramp(start + 0.9, start + 1.2, t);
@@ -224,8 +331,8 @@ export function createIntro({ world, slope, ground, players, guests, centerX, se
     skip() { if (!over) finish(); },
     /** Keeps running after the show, for the one who waves goodbye. */
     update(dt) {
-      t += dt;
-      if (!over) for (const s of A.sounds) if (t >= s[0] && !played.has(s)) { played.add(s); onSound?.(s[1]); }
+      t += over ? dt : dt * SPEED;
+      if (!over) for (const s of A.sounds) if (t >= s[0] && !played.has(s)) { played.add(s); onSound?.(s[1], s[2]); }
       for (const a of actors) {
         if (a.seated || !a.model.parent) continue;
         moveActor(a);

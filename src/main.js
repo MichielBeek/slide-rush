@@ -783,6 +783,7 @@ function startRide() {
     colors: RIDER_COLORS,
     onIntro: on => {
       document.body.classList.toggle('intro', on);
+      if (on) ui.countdown.innerHTML = ''; // no leftover number from the last ride
       hintTimer = 0;
     },
     onCountdown: n => {
