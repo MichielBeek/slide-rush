@@ -115,8 +115,42 @@ function makeLegPivots(body, meshes, hipY, legX) {
   return { legL: legs[-1], legR: legs[1] };
 }
 
+// Short stubble hairs on the front half of a ball. top = how high up it grows (0 = bottom, 1 = top).
+function stubbleTexture(top, seed) {
+  const c = document.createElement('canvas'), W = c.width = 1024, H = c.height = 512;
+  const g = c.getContext('2d');
+  let s = seed;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  // how thick the stubble is at (u, v): soft along the edges
+  const soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const thick = (u, v) => {
+    const side = Math.abs(u - 0.25) / 0.25;                           // 0 = nose, 1 = ear
+    if (side > 1.04) return 0;
+    const edge = top - 0.075 * Math.sin(Math.min(1, side * 1.25) * Math.PI); // lower on the cheeks, higher at the lip and sideburns
+    return soft(edge + 0.02, edge - 0.035, v) * soft(1.04, 0.9, side);
+  };
+  const img = g.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W / 1.9; x++) { // a faint shadow under the hairs
+    const k = (y * W + x) * 4;
+    img.data[k] = 140; img.data[k + 1] = 98; img.data[k + 2] = 66; img.data[k + 3] = 105 * thick(x / W, 1 - y / H);
+  }
+  g.putImageData(img, 0, 0);
+  g.lineCap = 'round';
+  for (let i = 0; i < 9000; i++) {
+    const x = rnd() * W * 0.53, y = H * (0.3 + rnd() * 0.7);
+    if (rnd() > thick(x / W, 1 - y / H)) continue;
+    g.strokeStyle = rnd() < 0.5 ? 'rgba(98,64,38,0.75)' : 'rgba(128,86,52,0.7)';
+    g.lineWidth = 1.1 + rnd();
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 2.5, y + 2 + rnd() * 3); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 // =====================================================================
-//  DAD — 1.90 m, bald, light brown beard, black hooded puffer vest,
+//  DAD — 1.90 m, bald, light brown stubble, black hooded puffer vest,
 //        grey sweatpants, black shoes
 // =====================================================================
 export function createDad() {
@@ -124,7 +158,6 @@ export function createDad() {
   root.name = 'dad';
 
   const skin = toon(0xf3c29e);
-  const beardM = toon(0x9a6c45);
   const browM = toon(0x6e4a2e);
   const sweat = toon(0x9a9ea4);
   const sweatDark = toon(0x80848a);
@@ -215,15 +248,22 @@ export function createDad() {
   }
   head.add(part(sphere(0.036), skin, { pos: [0, 0.0, 0.172], scale: [0.95, 1, 0.9] })); // nose
 
-  // Short light-brown beard: lower half of the face + fuller chin + moustache
-  head.add(part(new THREE.SphereGeometry(0.178, 40, 18, 0, Math.PI, Math.PI * 0.5, Math.PI * 0.5), beardM, { scale: [0.97, 1.1, 1.03], rot: [0.22, 0, 0] }));
-  head.add(part(sphere(0.1), beardM, { pos: [0, -0.13, 0.07], scale: [1.2, 0.75, 0.85] }));
-  for (const s of [-1, 1]) {
-    head.add(part(taper(0.013, 0.008, 0.04), toon(0x9a6c45, { outline: false }), { pos: [s * 0.033, -0.04, 0.166], rot: [0, 0, s * (Math.PI / 2 + 0.35)] }));
-  }
+  // Stubble: a shadow of short light-brown hairs on the jaw, chin and upper lip.
+  // Two see-through skins, just outside the head and the jaw.
+  const stubble = (top, seed) => {
+    const m = toon(0xffffff, { outline: false }).clone();
+    m.map = stubbleTexture(top, seed);
+    m.transparent = true;
+    m.depthWrite = false;
+    m.userData.outlineParameters = { visible: false };
+    return m;
+  };
+  const beardShell = (r, mat, opts) => { const b = part(sphere(r, 48, 36), mat, opts); b.castShadow = false; head.add(b); };
+  beardShell(0.1715, stubble(0.475, 3), { scale: [0.95, 1.08, 1.0] });
+  beardShell(0.1315, stubble(0.66, 7), { pos: [0, -0.07, 0.02], scale: [1.05, 0.8, 1.0] });
   // Smiling mouth with teeth
   const mouth = new THREE.Group();
-  mouth.position.set(0, -0.078, 0.172);
+  mouth.position.set(0, -0.078, 0.162);
   mouth.rotation.x = -0.3;
   mouth.add(part(new THREE.CircleGeometry(0.032, 24, Math.PI, Math.PI), toon(0x5a1e22, { outline: false }), { scale: [1, 0.75, 1] }));
   mouth.add(part(new THREE.PlaneGeometry(0.05, 0.009), toon(0xffffff, { outline: false }), { pos: [0, -0.005, 0.001] }));
@@ -331,7 +371,7 @@ export function createEmmy() {
   head.add(part(sphere(0.055), hair, { pos: [-0.075, 0.095, 0.115], scale: [1.3, 0.42, 0.7], rot: [0.35, 0, 0.45] }));
 
   // Black headband over the top of the head, from ear to ear
-  head.add(part(new THREE.TorusGeometry(0.187, 0.02, 12, 48, Math.PI), black, { rot: [0.42, 0, 0] })); // tipped forward: sits just behind the fringe
+  head.add(part(new THREE.TorusGeometry(0.187, 0.02, 12, 48, Math.PI), black, { rot: [0.42, 0, 0], scale: [1, 1, 2] })); // tipped forward: sits just behind the fringe
 
   // Long ponytail: a chain of tapered segments so it can swing while riding
   const pony = new THREE.Group();

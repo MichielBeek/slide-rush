@@ -451,7 +451,9 @@ function buildFrontDoor({ length: L, width: W }) {
     c.fillText('12', w / 2, h / 2 + 2);
   });
   const g = new THREE.Group();
-  const dw = W * 1.3, dl = L * 1.08, th = 0.08, y0 = 0.08;
+  // a real door: 2.20 m tall (2.60 m when two people share it), whoever rides it
+  const both = L >= 2;
+  const dw = both ? 1.02 : 0.92, dl = both ? 2.6 : 2.2, th = 0.08, y0 = 0.08;
   const top = y0 + th / 2;
   const paint = toon(0xffffff, { map: doorTex, outlineColor: 0x0d3a26 });
   const panelMat = toon(0x3d9a70, { outlineColor: 0x0d3a26, thickness: 0.003 });
@@ -482,6 +484,7 @@ function buildFrontDoor({ length: L, width: W }) {
   // dark hinges on the other side
   for (const z of [-0.32, 0, 0.32]) g.add(mesh(new THREE.BoxGeometry(0.03, 0.05, 0.1), toon(0x2a2d33), -dw / 2 - 0.005, y0, z * dl));
   g.userData.deckTop = top + 0.03;
+  g.userData.length = dl; // longer than other sleds: counts for bumping into things too
   return g;
 }
 

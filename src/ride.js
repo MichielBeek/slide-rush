@@ -742,7 +742,7 @@ export function createRide({
     for (let i = 0; i < n; i++) {
       const k = sprayNext; sprayNext = (sprayNext + 1) % SPRAY;
       const side = Math.random() < 0.5 ? -1 : 1;
-      sprayPos.set([pl.x + side * pl.cfg.sled.width * 0.45, pl.alt + 0.08, pl.z + pl.cfg.sled.length * 0.45], k * 3);
+      sprayPos.set([pl.x + side * pl.cfg.sled.width * 0.45, pl.alt + 0.08, pl.z + pl.length * 0.45], k * 3);
       sprayVel.set([side * (0.5 + Math.random()) * strength - pl.vx * 0.3, 1 + Math.random() * 2 * strength, 1 + Math.random() * 2], k * 3);
       sprayLife[k] = 0.4 + Math.random() * 0.4;
     }
@@ -817,6 +817,7 @@ export function createRide({
     world.add(sledGroup);
     const pl = {
       id, cfg, controls, sledGroup, sled, riders, sledDef,
+      length: sled.userData.length ?? cfg.sled.length,
       // the sled changes speed (also per surface), steering and jumping
       mods: { speed: sledDef.speed * (sledDef.surface[W.surface] ?? 1), steer: sledDef.steer, jump: sledDef.jump },
       ability: sledDef.ability, shield: sledDef.ability === 'shield',
@@ -1075,7 +1076,7 @@ export function createRide({
       } else if (o.patch) {
         // handled above
       } else if (pl.y < o.h && o !== pl.bouncedOn) {
-        const hit = o.hw ? Math.abs(dx) < o.hw + 0.3 && Math.abs(dz) < o.hd + c.sled.length * 0.4 // log, fence, crates: a box
+        const hit = o.hw ? Math.abs(dx) < o.hw + 0.3 && Math.abs(dz) < o.hd + pl.length * 0.4 // log, fence, crates: a box
                          : Math.hypot(dx, dz) < o.r + 0.38;
         if (!hit) continue;
         // Coming down on top of it? Then you bounce off. Hitting its side is a crash.
@@ -1160,7 +1161,7 @@ export function createRide({
     const lx = trackCenter(cz - 14);
     const dip = groundHeight(lx, cz - 14) - groundHeight(cx, cz); // is there a hill or a drop ahead?
     camDip += (dip - camDip) * (snap ? 1 : 1 - Math.exp(-dt * 3));
-    world.localToWorld(camLook.set(camX * 0.5 + cx * 0.5, camAlt + up - 0.45 + airY * 0.3 + camDip * 0.45, cz - 9));
+    world.localToWorld(camLook.set(camX * 0.5 + cx * 0.5, camAlt + up - 0.45 - (up - 2.7) * 0.75 + airY * 0.3 + camDip * 0.45, cz - 9));
     camera.position.copy(camPos);
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake;
@@ -1274,7 +1275,7 @@ export function createRide({
         if (b.z - a.z > DUO_MAX_GAP) a.z = b.z - DUO_MAX_GAP;
         // Sleds bump each other instead of driving through
         const dx = a.x - b.x;
-        if (Math.abs(dx) < 0.75 && Math.abs(a.z - b.z) < 1.3) {
+        if (Math.abs(dx) < 0.75 && Math.abs(a.z - b.z) < Math.max(1.3, (a.length + b.length) * 0.45)) {
           const push = (0.75 - Math.abs(dx)) * (dx >= 0 ? 1 : -1);
           a.x += push * 0.5; b.x -= push * 0.5;
           a.vx += push * 4; b.vx -= push * 4;
