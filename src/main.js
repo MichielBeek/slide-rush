@@ -947,9 +947,6 @@ window.addEventListener('keydown', e => {
     if (!ride || !ui.gameover.hidden) startRide();
   } else if (e.code === 'Escape' && ride) {
     toMenu();
-  } else if (e.code === 'KeyB' && ride) { // try out the blur versions
-    rideDof = { A: 'B', B: 'C', C: 'A' }[rideDof];
-    showToast(`Blur ${rideDof}`, '');
   } else if (e.code === 'KeyP' && ride && ui.gameover.hidden) {
     setPaused(!paused);
   }
@@ -1037,18 +1034,13 @@ function menuDof() {
   const d = camera.position.distanceTo(controls.target);
   return { near: d - 1.6, nearLen: d * 0.3, far: d + 1.8, farLen: 8, size: 0.034 };
 }
-// On the track: everything you have to steer around stays sharp. (Three versions to choose from.)
-const RIDE_DOF = {
-  A: { near: 3.2, nearLen: 2.5, far: 85, farLen: 170, size: 0.0045 },
-  B: { near: 4, nearLen: 2.8, far: 48, farLen: 110, size: 0.0075 },
-  C: { near: 4.6, nearLen: 3, far: 30, farLen: 60, size: 0.011 },
-};
-let rideDof = 'B';
+// On the track: everything you have to steer around stays sharp, the mountains are soft
+const RIDE_DOF = { near: 4, nearLen: 2.8, far: 48, farLen: 110, size: 0.0075 };
 
 function drawRide(dt) {
   const over = !ui.gameover.hidden;
   const speed = paused || over || ride.intro ? 0 : Math.max(0, Math.min(1, (ride.speed - 13) / 17));
-  gfx.render(ride.scene, ride.camera, { dt, speed, dof: ride.intro ? { near: 2, nearLen: 1.5, far: 10, farLen: 25, size: 0.011 } : RIDE_DOF[rideDof], blur: over ? 0.55 : paused ? 0.4 : 0 });
+  gfx.render(ride.scene, ride.camera, { dt, speed, dof: ride.intro ? { near: 2, nearLen: 1.5, far: 10, farLen: 25, size: 0.011 } : RIDE_DOF, blur: over ? 0.55 : paused ? 0.4 : 0 });
 }
 
 // If the computer can't keep up, take the graphics down a step (unless you chose a setting yourself)
@@ -1216,4 +1208,4 @@ function debugStep(n = 1, dt = 1 / 60) {
   for (let i = 0; i < n; i++) { if (ride) { if (!paused) ride.update(dt); updateHud(dt); } }
   if (ride) drawRide(dt); else gfx.render(scene, camera, { dt, dof: menuDof() });
 }
-window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, get title() { return title; }, idlers, setPaused, setMode, setWorld, setTab, step: debugStep, renderer, gfx, env, set dof(v) { rideDof = v; } };
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, get title() { return title; }, idlers, setPaused, setMode, setWorld, setTab, step: debugStep, renderer, gfx, env };
