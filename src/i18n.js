@@ -26,7 +26,7 @@ const STR = {
     wipeout: 'Wipeout!', oops: 'Oops!', crackTitle: 'Crack ahead!', crackSub: 'jump over it!',
     soloTitle: 'Single player', soloDesc: 'One rider, one sled. Pick who rides and dodge everything on the way down.',
     duoTitle: 'Duo', duoDesc: 'Two sleds side by side, never more than 8 m apart. You share 3 lives.',
-    togetherTitle: 'Together', togetherDesc: 'One big sled for two. Player 1 steers and sets the speed, Player 2 leans and jumps.',
+    togetherTitle: 'Together', togetherDesc: 'One big sled for two. The one in front sets the speed, jumps and leans. The one in the back steers.', whoFront: 'In front:', inFront: 'In front', inBack: 'In the back',
     dadAria: "Dad's name", emmyAria: "Daughter's name",
   },
   nl: {
@@ -51,7 +51,7 @@ const STR = {
     wipeout: 'Onderuit!', oops: 'Oeps!', crackTitle: 'Kloof!', crackSub: 'spring eroverheen!',
     soloTitle: 'Eén speler', soloDesc: 'Eén rijder, één slee. Kies wie er rijdt en ontwijk alles op weg naar beneden.',
     duoTitle: 'Duo', duoDesc: 'Twee sleeën naast elkaar, nooit verder dan 8 m uit elkaar. Jullie delen 3 levens.',
-    togetherTitle: 'Samen', togetherDesc: 'Eén grote slee voor twee. Speler 1 stuurt en bepaalt de snelheid, speler 2 leunt en springt.',
+    togetherTitle: 'Samen', togetherDesc: 'Eén grote slee voor twee. Wie voorin zit geeft gas, remt, springt en leunt. Wie achterin zit stuurt.', whoFront: 'Voorin:', inFront: 'Voorin', inBack: 'Achterin',
     dadAria: 'Naam van papa', emmyAria: 'Naam van dochter',
   },
 };

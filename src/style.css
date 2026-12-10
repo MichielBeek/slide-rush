@@ -340,6 +340,21 @@ kbd {
 .mode-info h2 { font: 400 2.2rem/1 var(--title); letter-spacing: 0.02em; margin-top: 0.15rem; text-shadow: var(--outline-text); }
 .mode-info p { margin-top: 0.5rem; font-size: 0.98rem; font-weight: 600; line-height: 1.3; }
 
+/* Together: who sits in front */
+.front-pick { display: none; align-items: center; gap: 0.5rem; margin-top: 0.65rem; }
+body[data-mode="together"] .front-pick { display: flex; }
+.front-pick span { font: 400 0.85rem var(--label); text-shadow: 0 0.1rem 0 var(--ink); white-space: nowrap; }
+.front-btn {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+  font: 400 1.15rem/1 var(--title); color: var(--ink-soft); background: #e9e2f5; opacity: 0.85;
+  padding: 0.5rem 0.6rem 0.35rem; border-radius: 999px; border: 0.16rem solid var(--ink); box-shadow: 0 0.2rem 0 var(--ink);
+  transition: transform 0.12s, opacity 0.12s;
+}
+.front-btn:hover { transform: translateY(-0.1rem); opacity: 1; }
+.front-btn.selected { color: #fff; opacity: 1; text-shadow: var(--outline-thin); }
+.front-btn.dad.selected { background: var(--dad); }
+.front-btn.emmy.selected { background: var(--emmy); }
+
 .cards { display: grid; gap: 0.75rem; perspective: 900px; min-height: 0; }
 .card {
   --accent: var(--dad); --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 0%;

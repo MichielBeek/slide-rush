@@ -59,9 +59,14 @@ const KEYS = {
   solo: { left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], fast: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], jump: ['Space', 'Numpad0', 'ControlRight'] },
   p1: { left: ['KeyA'], right: ['KeyD'], fast: ['KeyW'], brake: ['KeyS'], jump: ['Space'] },
   p2: { left: ['ArrowLeft'], right: ['ArrowRight'], fast: ['ArrowUp'], brake: ['ArrowDown'], jump: ['Numpad0', 'ControlRight'] },
-  // Together: Player 1 steers and sets the speed, Player 2 leans (helps steering) and jumps
-  together: { left: ['KeyA'], right: ['KeyD'], fast: ['KeyW'], brake: ['KeyS'], jump: ['Numpad0', 'ControlRight'], leanLeft: ['ArrowLeft'], leanRight: ['ArrowRight'] },
 };
+// Together: the one in front sets the speed, jumps and leans (which steers a little);
+// the one in the back does the real steering, and only that.
+const togetherKeys = front => {
+  const f = front === 'dad' ? KEYS.p1 : KEYS.p2, b = front === 'dad' ? KEYS.p2 : KEYS.p1;
+  return { left: b.left, right: b.right, fast: f.fast, brake: f.brake, jump: f.jump, leanLeft: f.left, leanRight: f.right };
+};
+const LEAN_STEER = 0.175; // how much leaning steers, compared to real steering
 const ALL_GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Numpad0', 'ControlRight'];
 
 // The track winds left and right. It gets curvier the further you go.
@@ -195,11 +200,12 @@ function sit(rider, spread = 0) {
  * @param {object} opts
  * @param {'solo'|'duo'|'together'} opts.mode
  * @param {'dad'|'emmy'} opts.riderId                 the rider in solo mode
+ * @param {'dad'|'emmy'} opts.front                   who sits in front in Together mode
  * @param {(result) => void} opts.onGameOver           called once the last crash animation is done
  * @param {(n:number|string|null) => void} opts.onCountdown  shows 3, 2, 1, "Go!" or hides it (null)
  */
 export function createRide({
-  mode = 'solo', riderId = 'dad', worldId = 'snow', sleds = {}, names = {}, colors = {},
+  mode = 'solo', riderId = 'dad', worldId = 'snow', sleds = {}, names = {}, colors = {}, front = 'emmy',
   onGameOver, onCountdown, onEvent,
 }) {
   const W = worldById(worldId);
@@ -834,9 +840,12 @@ export function createRide({
     players.push(makePlayer('dad', RIDERS.dad, KEYS.p1, [{ who: 'dad', create: createDad, seatZ: RIDERS.dad.seatZ }], c0 - 1.8));
     players.push(makePlayer('emmy', RIDERS.emmy, KEYS.p2, [{ who: 'emmy', create: createEmmy, seatZ: RIDERS.emmy.seatZ }], c0 + 1.8));
   } else if (mode === 'together') {
-    players.push(makePlayer('together', RIDERS.together, KEYS.together, [
-      { who: 'dad', create: createDad, seatZ: 0.62, spread: 0.3 },  // Dad in the back
-      { who: 'emmy', create: createEmmy, seatZ: -0.32 },              // Emmy in the front
+    players.push(makePlayer('together', RIDERS.together, togetherKeys(front), front === 'dad' ? [
+      { who: 'emmy', create: createEmmy, seatZ: 0.8, spread: 0.45 },                // Emmy in the back
+      { who: 'dad', create: createDad, seatZ: 0.12, front: true },                  // Dad in the front
+    ] : [
+      { who: 'dad', create: createDad, seatZ: 0.62, spread: 0.3 },                  // Dad in the back
+      { who: 'emmy', create: createEmmy, seatZ: -0.32, front: true },               // Emmy in the front
     ], c0));
   } else {
     const cfg = RIDERS[riderId];
@@ -994,10 +1003,10 @@ export function createRide({
     // steering gets a little sharper as the game gets faster, so it stays fair
     const steerMax = c.steerMax * m.steer * (1 + Math.min(0.3, d / 5000));
 
-    // Steering (in Together mode Player 2's lean helps a little)
+    // Steering (in Together mode the lean of the one in front helps a little)
     let dir = (held(k.right) ? 1 : 0) - (held(k.left) ? 1 : 0);
     pl.lean = k.leanLeft ? (held(k.leanRight) ? 1 : 0) - (held(k.leanLeft) ? 1 : 0) : 0;
-    dir = THREE.MathUtils.clamp(dir + pl.lean * 0.35, -1.25, 1.25);
+    dir = THREE.MathUtils.clamp(dir + pl.lean * LEAN_STEER, -1.25, 1.25);
     const accel = c.steerAccel * m.steer * (onIce ? slip : 1) * (pl.airborne ? 0.55 : 1);
     const dv = dir * steerMax - pl.vx;
     pl.vx += THREE.MathUtils.clamp(dv, -accel * dt, accel * dt);
@@ -1140,7 +1149,7 @@ export function createRide({
     const k = snap ? 1 : 1 - Math.exp(-dt * 5);
     camX += (cx - camX) * k;
     camAlt += (alt - camAlt) * (snap ? 1 : 1 - Math.exp(-dt * 6));
-    const tall = mode === 'together'; // look over Dad's shoulder so Emmy stays visible
+    const tall = mode === 'together' && front !== 'dad'; // look over Dad's shoulder so Emmy stays visible
     const back = 5.8 + spreadX * 0.42 + spreadZ * 0.35 + (tall ? 0.6 : 0);
     const up = 2.7 + spreadX * 0.18 + spreadZ * 0.12 + (tall ? 1.4 : 0);
     const airY = Math.max(0, ...focus.map(p => p.y));
@@ -1197,9 +1206,9 @@ export function createRide({
       const u = r.model.userData;
       if (!pl.crashed) {
         const steer = pl.vx / c.steerMax;
-        const myLean = pl.riders.length > 1 && r.create === createEmmy ? pl.lean : steer;
+        const myLean = r.front ? pl.lean : steer;
         u.head.rotation.y = -steer * 0.35;
-        u.body.rotation.z = myLean * (r.create === createEmmy && pl.riders.length > 1 ? 0.3 : 0.18);
+        u.body.rotation.z = myLean * (r.front ? 0.3 : 0.18);
         const armX = pl.airborne ? -2.6 : -0.95;
         u.armL.rotation.x += (armX - u.armL.rotation.x) * Math.min(1, dt * 8);
         u.armR.rotation.x += (armX - u.armR.rotation.x) * Math.min(1, dt * 8);

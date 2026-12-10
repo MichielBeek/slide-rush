@@ -239,15 +239,16 @@ const best = load(BEST_KEY, {});
 // Everyone starts on the Wooden Sled each time the game opens (a choice lasts until the page closes)
 const sledChoice = { dad: 'classic', emmy: 'classic', together: 'classic' };
 localStorage.removeItem(SLEDS_KEY);
-const prefs = load(PREFS_KEY, { world: 'snow', mode: 'solo', rider: 'dad' });
+const prefs = load(PREFS_KEY, { world: 'snow', mode: 'solo', rider: 'dad', front: 'emmy' });
 let wallet = Number(localStorage.getItem(WALLET_KEY) || 0);
 const giftBest = load(GIFT_BEST_KEY, {}); // most gifts in one ride, per world and rider
 
 let mode = prefs.mode;
 let selectedRider = prefs.rider;
 let worldId = prefs.world;
+let frontRider = prefs.front === 'dad' ? 'dad' : 'emmy'; // Together: who sits in front
 let duoTarget = 'dad'; // in Duo: whose sled the picker changes
-const savePrefs = () => save(PREFS_KEY, { world: worldId, mode, rider: selectedRider });
+const savePrefs = () => save(PREFS_KEY, { world: worldId, mode, rider: selectedRider, front: frontRider });
 
 // Best distance: per world, and per solo rider or team mode
 const bestKey = () => {
@@ -323,6 +324,7 @@ function showSledPreviews() {
 function showName(id) {
   plates[id].setName(nameOf(id));
   document.querySelector(`.card[data-character="${id}"] .avatar`).textContent = nameOf(id).charAt(0).toUpperCase();
+  refreshFront();
   refreshSledPicker();
 }
 const actions = { dad: 0, emmy: 0 }; // time left in the hello-animation
@@ -356,6 +358,8 @@ document.fonts?.load(PLATE_FONT).then(() => { plates.dad.setName(nameOf('dad'));
 
 // ---------- game modes ----------
 const K = k => `<kbd>${k}</kbd>`;
+// left, right, faster, brake, jump
+const TOGETHER_KEYS = { dad: ['A', 'D', 'W', 'S', 'Space'], emmy: ['←', '→', '↑', '↓', 'Num 0'] };
 const MODES = {
   solo: {
     get title() { return t('soloTitle'); },
@@ -379,10 +383,13 @@ const MODES = {
     get title() { return t('togetherTitle'); },
     get desc() { return t('togetherDesc'); },
     get keys() {
-      return {
-        dad: `${K('A')}${K('D')} ${t('steerW')}<span class="sep">·</span>${K('W')}${K('S')} ${t('speedW')}`,
-        emmy: `${K('←')}${K('→')} ${t('lean')}<span class="sep">·</span>${K('Num 0')} ${t('jumpW')}`,
+      const k = id => {
+        const [l, r, up, down, jump] = TOGETHER_KEYS[id];
+        return id === frontRider
+          ? `${K(up)}${K(down)} ${t('speedW')}<span class="sep">·</span>${K(l)}${K(r)} ${t('lean')}<span class="sep">·</span>${K(jump)} ${t('jumpW')}`
+          : `${K(l)}${K(r)} ${t('steerW')}`;
       };
+      return { dad: k('dad'), emmy: k('emmy') };
     },
   },
 };
@@ -402,7 +409,7 @@ function refreshCards() {
     c.classList.toggle('selected', on);
     c.classList.toggle('dimmed', !on);
     c.querySelector('.keys').innerHTML = MODES[mode].keys[id];
-    c.querySelector('.badge').textContent = mode === 'solo' ? (on ? t('riding') : t('tapToRide')) : (id === 'dad' ? t('player1') : t('player2'));
+    c.querySelector('.badge').textContent = mode === 'solo' ? (on ? t('riding') : t('tapToRide')) : mode === 'together' ? t(id === frontRider ? 'inFront' : 'inBack') : (id === 'dad' ? t('player1') : t('player2'));
     const who = mode === 'together' ? 'together' : id;
     const s = sledById(sledChoice[who]);
     c.querySelector('.card-sled').innerHTML = on ? `<img src="${sledThumbs[s.id]}" alt="">${sledText(s, 'name')}` : '';
@@ -421,6 +428,21 @@ function moveIndicator() {
   ti.style.width = `${tab.offsetWidth}px`;
   ti.style.transform = `translateX(${tab.offsetLeft}px)`;
 }
+// Together: choose who sits in front
+function refreshFront() {
+  document.querySelectorAll('.front-btn').forEach(b => {
+    b.textContent = nameOf(b.dataset.front);
+    b.classList.toggle('selected', b.dataset.front === frontRider);
+    b.setAttribute('aria-pressed', b.dataset.front === frontRider);
+  });
+}
+document.querySelectorAll('.front-btn').forEach(b => b.addEventListener('click', () => {
+  frontRider = b.dataset.front;
+  sound.play('select');
+  savePrefs();
+  refreshFront();
+  refreshCards();
+}));
 function setMode(m) {
   mode = m;
   savePrefs();
@@ -428,6 +450,7 @@ function setMode(m) {
   document.querySelectorAll('.mode').forEach(b => b.classList.toggle('selected', b.dataset.mode === m));
   $('mode-title').textContent = MODES[m].title;
   $('mode-desc').textContent = MODES[m].desc;
+  refreshFront();
   moveIndicator();
   refreshCards();
   refreshSledPicker();
@@ -632,7 +655,11 @@ function rideHint() {
   const g = (...parts) => `<span class="grp">${parts.join('')}</span>`;
   const who = id => `<span class="who ${id}">${nameOf(id)}</span>`;
   if (mode === 'duo') return g(who('dad'), K('W'), K('A'), K('S'), K('D'), '+', K('Space')) + g(who('emmy'), K('←'), K('↑'), K('↓'), K('→'), '+', K('Num 0')) + g(K('P'), t('pause'));
-  if (mode === 'together') return g(who('dad'), K('A'), K('D'), t('steerW'), K('W'), K('S'), t('speedW')) + g(who('emmy'), K('←'), K('→'), t('lean'), K('Num 0'), t('jumpW')) + g(K('P'), t('pause'));
+  if (mode === 'together') {
+    const back = frontRider === 'dad' ? 'emmy' : 'dad';
+    const f = TOGETHER_KEYS[frontRider], b = TOGETHER_KEYS[back];
+    return g(who(frontRider), K(f[2]), K(f[3]), t('speedW'), K(f[0]), K(f[1]), t('lean'), K(f[4]), t('jumpW')) + g(who(back), K(b[0]), K(b[1]), t('steerW')) + g(K('P'), t('pause'));
+  }
   return g(t('steer'), K('A'), K('D'), '/', K('←'), K('→')) + g(t('speedKey'), K('W'), K('S')) + g(t('jumpKey'), K('Space'), '/', K('Num 0')) + g(K('P'), t('pause'), K('Esc'), t('menuKey'));
 }
 
@@ -748,6 +775,7 @@ function startRide() {
   ride = createRide({
     mode,
     riderId: selectedRider,
+    front: frontRider,
     worldId,
     sleds: { ...sledChoice },
     names: { dad: nameOf('dad'), emmy: nameOf('emmy') },
