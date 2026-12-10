@@ -6,14 +6,24 @@ import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
 import { createRide, nextMilestone, previousMilestone, LEVEL_EVERY, SLED_SIZES } from './ride.js';
 import { createNameplate, PLATE_FONT } from './nameplate.js';
-import { WORLD_LIST, worldById, skyTexture } from './worlds.js';
+import { WORLD_LIST, worldById } from './worlds.js';
+import { createPipeline, QUALITY } from './gfx/pipeline.js';
+import { env, applyMood, moodOf } from './gfx/env.js';
+import { buildSky } from './gfx/sky.js';
+import { createWeather } from './gfx/particles.js';
+import { enhanceSurface, surfaceTime } from './surface.js';
 import { SLEDS, sledById, ABILITIES, pips, fit } from './sleds.js';
 import { sound } from './sound.js';
+import { createTitle } from './title.js';
+import { countdownHTML } from './countdown.js';
+import { applyPose, createIdler } from './idle.js';
 import { t, list, lang, setLang, applyStatic, worldText, sledText, abilityLabel } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const load = (key, fallback) => { try { return { ...fallback, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return { ...fallback }; } };
 const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+
+let title = null; // the title screen, while it's showing
 
 // ---------- renderer, scene, camera ----------
 const canvas = $('scene');
@@ -23,13 +33,16 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NoToneMapping; // keep colors bright and punchy, cartoon style
 
-// Draws a dark outline around every object, like a cartoon drawing
-const outline = new OutlineEffect(renderer, { defaultThickness: 0.0035, defaultColor: [0.08, 0.08, 0.12] });
+// Turns the 3D scene into the finished picture: outlines, glow, sunbeams, colors...
+const gfx = createPipeline(renderer);
+const QUALITY_KEY = 'slideRush.quality';
+gfx.setQuality(localStorage.getItem(QUALITY_KEY) || 'high');
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xd6eeff, 14, 48);
+scene.fog = new THREE.Fog(0xd6eeff, 18, 75);
+scene.add(buildSky());
 
-const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 900);
 camera.position.set(0.3, 1.75, 7.2);
 
 const controls = new OrbitControls(camera, canvas);
@@ -65,29 +78,34 @@ podium.receiveShadow = true;
 scene.add(podium);
 let backdrop = null;
 
-const FLAKES = 1400;
-const flakePos = new Float32Array(FLAKES * 3);
-for (let i = 0; i < FLAKES; i++) flakePos.set([(Math.random() - 0.5) * 30, Math.random() * 14, (Math.random() - 0.5) * 30], i * 3);
-const flakeGeo = new THREE.BufferGeometry();
-flakeGeo.setAttribute('position', new THREE.BufferAttribute(flakePos, 3));
-const flakes = new THREE.Points(flakeGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.06, transparent: true, opacity: 0.9, depthWrite: false }));
-flakes.material.userData.outlineParameters = { visible: false };
-scene.add(flakes);
+// a second, wider step under the podium, with a glowing ring around it
+const step2 = new THREE.Mesh(new THREE.CylinderGeometry(2.62, 2.8, 0.07, 64), podium.material);
+step2.position.y = 0.03;
+step2.receiveShadow = true;
+const glowRing = new THREE.Mesh(new THREE.TorusGeometry(2.37, 0.03, 8, 90), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd27a).multiplyScalar(2) }));
+glowRing.material.userData.outlineParameters = { visible: false };
+glowRing.rotation.x = -Math.PI / 2;
+glowRing.position.y = 0.075;
+scene.add(step2, glowRing);
+
+let weather = null, menuMood = null;
+/** The colors of the light in the menu (called again when you come back from a ride) */
+function menuLight() { if (!title && !ride) applyMood(menuMood, { scene, hemi, sun, rim }); }
 
 function buildBackdrop(W) {
   if (backdrop) {
     scene.remove(backdrop);
-    backdrop.traverse(o => { if (o.isMesh && o.userData.own) o.geometry.dispose(); });
+    backdrop.traverse(o => { if (o.isMesh && o.userData.own) o.geometry.dispose(); o.userData.dispose?.(); if (o.isInstancedMesh) o.dispose(); });
   }
   backdrop = new THREE.Group();
-  scene.background = skyTexture(W);
-  scene.fog.color.set(W.fog);
-  hemi.color.set(W.hemi[0]); hemi.groundColor.set(W.hemi[1]);
-  sun.color.set(W.sun);
+  // here you look straight ahead (not down a mountain), so the sky starts at the horizon
+  menuMood = { ...moodOf(W), band: [-0.02, 0.16, 0.5], flare: 0, el: 0.24, az: -0.6, rays: 0.12, bloom: 0.35, scatter: 0.1, mist: 0.3, sunPow: 2.2, hemiPow: 1.05, sat: 1.18 };
+  applyMood(menuMood, { scene, hemi, sun, rim });
   const pc = PODIUM[W.id] ?? W.podium ?? W.ground.high;
   podium.material = toon(pc, { outlineColor: new THREE.Color(pc).multiplyScalar(0.55).getHex(), thickness: 0.003 });
+  step2.material = podium.material;
 
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), toon(W.ground.high, { outline: false }));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(170, 64), enhanceSurface(toon(W.ground.high, { outline: false }).clone(), W.id));
   ground.userData.own = true;
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -120,10 +138,30 @@ function buildBackdrop(W) {
     w.rotation.y = ry;
     backdrop.add(w);
   }
+  // mountains on the horizon
+  const far = W.horizon();
+  for (const o of [...far.children]) if (o.isMesh && o.position.y > 80) far.remove(o); // (the sky has its own sun)
+  far.scale.set(1, 0.75, 1);
+  backdrop.add(far);
+  // a thick forest behind the first trees
+  for (const proto of W.forest?.() ?? []) {
+    const src = proto.children[0], n = 130, m = new THREE.InstancedMesh(src.geometry, src.material, n), o = new THREE.Object3D();
+    m.userData.own = true;
+    m.frustumCulled = false;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.3, d = 19 + Math.random() ** 1.3 * 90;
+      o.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
+      o.rotation.y = a * 9;
+      o.scale.setScalar(1.1 + Math.random() * 1.3);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    }
+    backdrop.add(m);
+  }
   scene.add(backdrop);
-  flakes.material.color.set(W.particles.color);
-  flakes.material.size = W.particles.size * 0.5;
-  flakes.material.opacity = W.particles.opacity ?? 0.9;
+  weather?.dispose();
+  const P = W.particles;
+  weather = createWeather(scene, { count: gfx.quality.weather * 0.4 | 0, color: P.color, size: P.size * 0.6, fall: P.fall * 0.5, drift: P.drift * 0.6, opacity: P.opacity ?? 0.9, flakes: W.id === 'snow', box: [34, 16, 40] });
 }
 
 // ---------- the characters ----------
@@ -133,6 +171,8 @@ dad.rotation.y = 0.15;
 const emmy = createEmmy();
 emmy.position.set(0.55, 0.12, -0.05);
 emmy.rotation.y = -0.2;
+// In the menu they don't get shadows on themselves (the shadow of a head on a shoulder looks like a stain)
+for (const ch of [dad, emmy]) ch.traverse(m => { m.receiveShadow = false; });
 scene.add(dad, emmy);
 const characters = { dad, emmy };
 
@@ -230,7 +270,8 @@ for (const id of ['dad', 'emmy']) {
 }
 
 // ---------- saved choices ----------
-const GIFT_BEST_KEY = 'slideRush.giftBest';
+const GIFT_BEST_KEY = 'slideRush.giftBest2'; // a new list: there are far fewer gifts than before
+localStorage.removeItem('slideRush.giftBest');
 const NAMES_KEY = 'slideRush.names', BEST_KEY = 'slideRush.best', SLEDS_KEY = 'slideRush.sleds', PREFS_KEY = 'slideRush.prefs', WALLET_KEY = 'slideRush.gifts';
 const defaultNames = { dad: 'Papa', emmy: 'Emmy' };
 const names = load(NAMES_KEY, defaultNames);
@@ -327,7 +368,7 @@ function showName(id) {
   refreshFront();
   refreshSledPicker();
 }
-const actions = { dad: 0, emmy: 0 }; // time left in the hello-animation
+const idlers = { dad: createIdler(false, 3), emmy: createIdler(true, 8) }; // they take turns making a little move
 
 document.querySelectorAll('.card').forEach(card => {
   const id = card.dataset.character;
@@ -341,7 +382,7 @@ document.querySelectorAll('.card').forEach(card => {
   card.addEventListener('click', e => {
     if (mode === 'solo') selectRider(id);
     if (mode === 'duo') { duoTarget = id; refreshSledPicker(); }
-    if (e.target !== input) { actions[id] = 1.6; sound.play('click'); } // wave hello
+    if (e.target !== input) { idlers[id].start('wave'); sound.play('click'); } // wave hello
   });
   // Cards tilt toward the mouse, with a shine that follows it
   card.addEventListener('pointermove', e => {
@@ -365,7 +406,7 @@ const MODES = {
     get title() { return t('soloTitle'); },
     get desc() { return t('soloDesc'); },
     get keys() {
-      const k = `${K('WASD')}<span class="sep">${t('or')}</span>${K(t('arrows'))}<span class="sep">·</span>${K('Space')} ${t('jumpW')}`;
+      const k = `${K('WASD')}<span class="sep">${t('or')}</span>${K(t('arrows'))}<span class="sep">·</span>${K('Space')}/${K('Num 0')} ${t('jumpW')}`;
       return { dad: k, emmy: k };
     },
   },
@@ -600,15 +641,15 @@ const ui = {
   next: $('next'), nextFill: $('nextfill'), speedLines: $('speedlines'), toasts: $('toasts'), confetti: $('confetti'),
   best: $('best'), lives: $('lives'), gifts: $('gifts'), giftChip: $('gift-chip'), level: $('level'), levelRing: $('level-ring'),
   levelBadge: document.querySelector('.level-badge'), shield: $('shield-chip'), patch: $('patch-warning'), flash: $('flash'),
-  countdown: $('countdown'), pause: $('pause'), hint: $('ride-hint'),
+  countdown: $('countdown'), pause: $('pause'), hint: $('ride-hint'), timer: $('timer'), timerNum: $('timer-num'),
   gameover: $('gameover'), goDist: $('go-dist'), goBest: $('go-best'), goSpeed: $('go-speed'), goJumps: $('go-jumps'),
-  goGifts: $('go-gifts'), goLevel: $('go-level'), goTitle: $('go-title'), goWhere: $('go-where'), medal: $('medal'), medalLabel: $('medal-label'),
+  goGifts: $('go-gifts'), goLevel: $('go-level'), goTitle: $('go-title'), medal: $('medal'), medalLabel: $('medal-label'),
 };
 let ride = null;
 let paused = false;
 let shownLives = -1;
 let hintTimer = 0;
-let lastMilestone = 0;
+let lastTick = 0;
 let lastLevel = 1;
 let recordShown = false;
 let runBest = 0;
@@ -620,35 +661,6 @@ function setPaused(v) {
   ui.pause.hidden = !v;
   sound.play('pause');
   if (v) sound.updateRide(0, false);
-}
-
-// ---------- old-school comic bursts: POW! BONK! WHOOSH! ----------
-let lastPow = 0;
-let powSide = 1;
-function pow(kind, { x, y, big = false, force = false } = {}) {
-  const now = performance.now();
-  if (!force && now - lastPow < 450) return; // not too many at once
-  lastPow = now;
-  const words = list('pow')[kind];
-  const [word, cls] = words[Math.floor(Math.random() * words.length)];
-  const el = document.createElement('div');
-  el.className = `pow ${cls}`;
-  el.innerHTML = `<i class="pow-rays"></i><i class="pow-back"></i><b data-word="${word}">${word}</b>`;
-  const rot = (Math.random() - 0.5) * 30;
-  // Keep the middle of the screen free (that's where you look while riding):
-  // bursts pop up in a band on the left or the right side instead.
-  const side = x != null ? (x < 50 ? -1 : 1) : (powSide = -powSide);
-  const px = side < 0 ? 9 + Math.random() * 14 : 77 + Math.random() * 14;
-  const py = y ?? (big ? 52 : 42) + Math.random() * 22; // below the HUD at the top, above the hints at the bottom
-  el.style.left = `${px}%`;
-  el.style.top = `${py}%`;
-  el.style.setProperty('--tilt', `${side * -18}deg`);
-  el.style.setProperty('--rot', `${rot}deg`);
-  const size = big ? 20 : 11 + word.length * 0.55;
-  el.style.setProperty('--size', `${size}rem`);
-  el.style.setProperty('--fs', `${Math.min(big ? 4.6 : 3.4, (size * 1.5) / Math.max(4, word.length))}rem`);
-  $('pow').appendChild(el);
-  setTimeout(() => el.remove(), 1000);
 }
 
 function rideHint() {
@@ -691,13 +703,6 @@ function showToast(big, small, cls = '') {
 function restartAnim(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 
 function checkProgress(d) {
-  const m = previousMilestone(d);
-  if (m > lastMilestone) {
-    lastMilestone = m;
-    const C = list('cheers');
-    showToast(`${m} m`, C[m] || (m >= 5000 ? C.master : C.keep));
-    sound.play('milestone');
-  }
   const lvl = ride.level;
   if (lvl > lastLevel) {
     lastLevel = lvl;
@@ -706,14 +711,12 @@ function checkProgress(d) {
     restartAnim(ui.flash, 'go');
     sound.play('level');
     sound.setTempo(Math.min(1.35, 1 + (lvl - 1) * 0.04)); // the music speeds up too
-    pow('level', { force: true });
   }
   if (!recordShown && runBest > 0 && d > runBest) {
     recordShown = true;
     showToast(t('newRecord'), t('beat', { n: runBest }), 'record');
     confetti(70);
     sound.play('record');
-    pow('record', { big: true, force: true });
   }
 }
 
@@ -737,6 +740,11 @@ function confetti(n = 120) {
 // [distance, class, tier, mark on the coin]; the names come from i18n.js
 const MEDALS = [[1200, 'diamond', 4, '♦'], [600, 'gold', 3, '1'], [300, 'silver', 2, '2'], [100, 'bronze', 1, '3']];
 function countUp(el, to, ms = 900) {
+  // Make room for the final number first, so nothing around it moves while counting
+  el.style.width = '';
+  el.textContent = to;
+  el.style.width = `${el.offsetWidth}px`;
+  el.textContent = 0;
   const t0 = performance.now();
   const step = now => {
     const t = Math.min(1, (now - t0) / ms);
@@ -747,6 +755,7 @@ function countUp(el, to, ms = 900) {
 }
 
 function startRide() {
+  endFade();
   if (ride) ride.dispose();
   setPaused(false);
   ui.gameover.hidden = true;
@@ -760,7 +769,8 @@ function startRide() {
   ui.toasts.innerHTML = '';
   hintTimer = 0;
   shownLives = -1;
-  lastMilestone = 0;
+  lastTick = 0;
+  ui.timer.className = 'timer';
   lastLevel = 1;
   recordShown = false;
   runBest = best[bestKey()] || 0;
@@ -768,16 +778,17 @@ function startRide() {
   runGiftBest = giftBest[giftKey()] || 0;
   $('gift-best').textContent = runGiftBest;
   ui.giftChip.classList.remove('record');
-  $('pow').innerHTML = '';
   sound.play('start');
   sound.setTempo(1);
   sound.music(W.id);
   sound.startRide(W.surface);
   ride = createRide({
+    gfx,
     mode,
     riderId: selectedRider,
     front: frontRider,
     worldId,
+    introAct: window.slideRush?.introAct, // for testing: which start show
     sleds: { ...sledChoice },
     names: { dad: nameOf('dad'), emmy: nameOf('emmy') },
     colors: RIDER_COLORS,
@@ -787,9 +798,14 @@ function startRide() {
       hintTimer = 0;
     },
     onCountdown: n => {
-      ui.countdown.innerHTML = n == null ? '' : `<span>${n === 'Go!' ? t('go') : n}</span>`;
-      ui.countdown.classList.toggle('go', n === 'Go!');
-      if (n != null) { restartAnim(ui.countdown, 'pop'); sound.play(n === 'Go!' ? 'go' : 'count'); }
+      if (n == null) { // GO! zooms past you
+        const last = ui.countdown.firstElementChild;
+        last?.classList.add('out');
+        setTimeout(() => last?.remove(), 450);
+        return;
+      }
+      ui.countdown.innerHTML = n === 'Go!' ? countdownHTML('go', t('go')) : countdownHTML(n, String(n));
+      sound.play(n === 'Go!' ? 'go' : 'count');
     },
     onEvent: (type, data) => {
       if (type === 'introSound') sound.play(data.name, data.data);
@@ -797,7 +813,6 @@ function startRide() {
         ui.gifts.textContent = data.count;
         restartAnim(ui.giftChip, 'bump');
         sound.play('gift');
-        if (data.count % 5 === 0) pow('gift', { x: 80 });
         if (!giftRecordShown && runGiftBest > 0 && data.count > runGiftBest) {
           giftRecordShown = true;
           showToast(t('giftRecord'), t('moreThan', { n: runGiftBest }), 'gift');
@@ -806,22 +821,27 @@ function startRide() {
         }
         if (data.count > runGiftBest) $('gift-best').textContent = data.count;
       }
+      if (type === 'checkpoint') {
+        const C = list('cheers'), m = data.meters;
+        showToast(t('checkpoint'), `${m} m · ${C[m] || (m >= 5000 ? C.master : C.keep)}`);
+        sound.play('milestone');
+        restartAnim(ui.timer, 'bump');
+      }
+      if (type === 'timeUp') { sound.play('timeUp'); showToast(t('timeUp'), '', 'timeup'); restartAnim(ui.flash, 'hit'); }
       if (type === 'heart') { sound.play('life'); showToast('+1 ❤', t('extraLife'), 'gift'); restartAnim(ui.flash, 'go'); }
-      if (type === 'shield') { showToast(t('shieldToast'), t('bathtubSaved'), 'shield'); restartAnim(ui.flash, 'go'); sound.play('shield'); pow('shield', { force: true }); }
+      if (type === 'shield') { showToast(t('shieldToast'), t('bathtubSaved'), 'shield'); restartAnim(ui.flash, 'go'); sound.play('shield'); }
       if (type === 'crash') {
         sound.play('crash');
         if (ride && ride.maxLives > 1) sound.play('heart');
-        pow('crash', { force: true, big: data.livesLeft === 0 });
         restartAnim(ui.flash, 'hit');
       }
-      if (type === 'crackClear') pow('crack', { force: true });
       if (type === 'crackAhead' && data.first) showToast(t('crackTitle'), t('crackSub'), 'level');
-      if (type === 'jump') { sound.play('jump'); if (Math.random() < 0.35) pow('jump'); }
-      if (type === 'bounce') { sound.play('bounce'); pow('bounce', { force: true }); }
-      if (type === 'launch') { sound.play('launch'); pow('launch'); }
-      if (type === 'land' && data.hard > 0.25) { sound.play('land', data); if (data.hard > 0.75) pow('land'); }
+      if (type === 'jump') sound.play('jump');
+      if (type === 'bounce') sound.play('bounce');
+      if (type === 'launch') sound.play('launch');
+      if (type === 'land' && data.hard > 0.25) sound.play('land', data);
     },
-    onGameOver: ({ distance, topSpeed, jumps, gifts, level }) => {
+    onGameOver: ({ distance, topSpeed, jumps, gifts, level, timeUp }) => {
       const key = bestKey();
       const isRecord = distance > (best[key] || 0);
       if (isRecord) { best[key] = distance; save(BEST_KEY, best); }
@@ -835,25 +855,27 @@ function startRide() {
       const mName = medal ? list('medals')[medal[1]] : null;
       ui.medalLabel.textContent = medal ? mName[0] : t('oops');
       $('medal-mark').textContent = medal ? medal[3] : '💫';
-      ui.goTitle.textContent = medal ? mName[1] : t('wipeout');
-      ui.goTitle.classList.toggle('good', !!medal);
+      ui.goTitle.textContent = timeUp ? t('timeUp') : medal ? mName[1] : t('wipeout');
+      ui.goTitle.classList.toggle('good', !!medal && !timeUp);
       sound.stopRide();
       sound.music(null);
       setTimeout(() => sound.play(medal ? 'medal' : 'wipeout', { tier: medal ? medal[2] : 0 }), 350);
-      const gb = $('go-gift-best');
-      gb.textContent = isGiftRecord ? `🎁 ${t('newGiftRecord')}` : giftBest[gKey] ? t('giftRecordGo', { n: giftBest[gKey] }) : '';
-      gb.className = `go-best${isGiftRecord ? ' record gifts' : ''}`;
-      ui.goWhere.textContent = `${worldText(W, 'name')} · ${[...new Set(ride.sleds.map(s => sledText(s, 'name')))].join(' & ')}`;
-      countUp(ui.goDist, distance);
-      ui.goBest.textContent = isRecord ? t('newRecordGo') : t('bestGo', { n: best[key] });
-      ui.goBest.classList.toggle('record', isRecord);
+      const recTile = (id, isNew, key, newKey) => {
+        $(id).classList.toggle('new', isNew);
+        $(id).querySelector('span').textContent = t(isNew ? newKey : key);
+      };
+      recTile('go-rec-dist', isRecord, 'recDist', 'newRecord');
+      recTile('go-rec-gifts', isGiftRecord, 'recGifts', 'giftRecord');
+      $('go-gift-best').textContent = giftBest[gKey] || 0;
+      $('go-world').textContent = W.emoji;
+      ui.goBest.textContent = best[key] || 0;
       ui.goSpeed.textContent = topSpeed;
       ui.goJumps.textContent = jumps;
-      countUp(ui.goGifts, gifts, 700);
-      $('go-gift-rec').textContent = Math.max(giftBest[gKey] || 0, gifts);
       $('go-gift-chip').classList.toggle('record', isGiftRecord);
       ui.goLevel.textContent = level;
       ui.gameover.hidden = false;
+      countUp(ui.goDist, distance); // only now: hidden things have no size
+      countUp(ui.goGifts, gifts, 700);
       if (isRecord || medal) confetti(isRecord ? 140 : 60);
     },
   });
@@ -868,6 +890,7 @@ function startRide() {
 
 function toMenu() {
   if (ride) { ride.dispose(); ride = null; }
+  menuLight();
   sound.stopRide();
   sound.setTempo(1);
   sound.music('menu');
@@ -894,6 +917,7 @@ showSoundButtons();
 // Language button: switches between Dutch and English and redraws all the text
 function showLanguage() {
   applyStatic();
+  showQuality();
   $('lang-code').textContent = lang.toUpperCase();
   buildWorldTiles();
   buildSledTiles();
@@ -904,8 +928,7 @@ function showLanguage() {
 $('toggle-lang').addEventListener('click', () => { sound.play('click'); setLang(lang === 'nl' ? 'en' : 'nl'); showLanguage(); });
 applyStatic();
 $('lang-code').textContent = lang.toUpperCase();
-sound.music('menu'); // starts after the first click or key press (browsers require that)
-const PRESSABLE = '.btn, #start, .mode, .tab, .world-tile, .sled-tile, .card, .for-chip, .round-btn';
+const PRESSABLE = '.btn, #start, .mode, .tab, .world-tile, .sled-tile, .card, .for-chip, .round-btn, .set-row';
 document.addEventListener('pointerover', e => {
   const el = e.target.closest?.(PRESSABLE);
   if (el && !el.contains(e.relatedTarget)) sound.play('hover');
@@ -933,27 +956,23 @@ window.addEventListener('keydown', e => {
 
 // ---------- menu animation ----------
 const tagPoint = new THREE.Vector3();
+const facing = { dad: 0.15, emmy: -0.2 }; // which way they stand
 const clock = new THREE.Clock();
 
 function animateCharacter(ch, id, t, dt) {
-  const { body, head, armL, armR, ponySegments } = ch.userData;
+  const { body, ponySegments } = ch.userData;
   const phase = id === 'dad' ? 0 : 1.3;
-  // Idle: gentle breathing and looking around
-  body.scale.y = 1 + Math.sin(t * 2 + phase) * 0.008;
-  head.rotation.y = Math.sin(t * 0.6 + phase) * 0.25;
-  head.rotation.z = Math.sin(t * 0.9 + phase) * 0.03;
-  armL.rotation.x = Math.sin(t * 1.5 + phase) * 0.06;
-  armR.rotation.x = -Math.sin(t * 1.5 + phase) * 0.06;
-  armR.rotation.z = 0.12;
-  body.position.y = 0;
-  // Hello animation: a little hop and a wave
-  if (actions[id] > 0) {
-    actions[id] = Math.max(0, actions[id] - dt);
-    const p = 1.6 - actions[id];
-    if (p < 0.45) body.position.y = Math.sin((p / 0.45) * Math.PI) * (id === 'emmy' ? 0.22 : 0.14);
-    armR.rotation.z = 2.6 + Math.sin(p * 14) * 0.35; // arm up, waving
-    head.rotation.y *= 0.3;
-  }
+  // For testing: slideRush.freeze = { dad: ['dance', 1.2, yaw] } shows one exact moment
+  const f = window.slideRush?.freeze?.[id], now = f ? 0 : t;
+  // Standing still: looking around a little. On top of that: a move every few seconds
+  const base = {
+    headY: Math.sin(now * 0.6 + phase) * 0.12, headZ: Math.sin(now * 0.9 + phase) * 0.03,
+    armLx: Math.sin(now * 1.5 + phase) * 0.06, armRx: -Math.sin(now * 1.5 + phase) * 0.06, armLz: -0.12, armRz: 0.12,
+  };
+  const p = f ? idlers[id].at(f[0], f[1], base) : idlers[id].update(dt, base);
+  applyPose(ch, p);
+  ch.rotation.y = f?.[2] ?? facing[id] + (p.turn ?? 0);
+  body.scale.y *= 1 + Math.sin(t * 2 + phase) * 0.008; // breathing
   // Blink every few seconds (the two characters blink at different moments)
   const blinkCycle = (t + phase * 2.1) % (id === 'dad' ? 4.2 : 3.4);
   ch.userData.eyes.forEach(e => { e.scale.y = blinkCycle < 0.12 ? 0.1 : 1; });
@@ -967,9 +986,10 @@ function animateCharacter(ch, id, t, dt) {
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(w, h, false);
+  gfx.resize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (title) title.camera.aspect = w / h;
   if (ride) { ride.camera.aspect = w / h; ride.camera.updateProjectionMatrix(); }
 }
 // Shrink the start button's big text until it fits (Dutch is longer than English)
@@ -990,6 +1010,13 @@ function updateHud(dt) {
   const from = previousMilestone(d), to = nextMilestone(d);
   ui.next.textContent = to;
   ui.nextFill.style.width = `${((d - from) / (to - from)) * 100}%`;
+  // the checkpoint clock: red and beeping in the last 5 seconds
+  const secs = Math.ceil(ride.timeLeft);
+  ui.timerNum.textContent = secs;
+  const low = secs <= 5 && ui.gameover.hidden;
+  ui.timer.classList.toggle('low', low);
+  if (low && ride.running && secs > 0 && secs !== lastTick) sound.play('tick', { last: secs });
+  lastTick = secs;
   ui.level.textContent = ride.level;
   ui.levelRing.style.strokeDasharray = `${((d % LEVEL_EVERY) / LEVEL_EVERY) * 169.6} 170`;
   ui.speedLines.style.opacity = paused ? 0 : Math.max(0, Math.min(0.8, (kmh - 75) / 50));
@@ -1007,30 +1034,68 @@ function updateHud(dt) {
   if (ui.gameover.hidden) checkProgress(d);
 }
 
-function loop() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+// In the menu: only the podium is sharp
+function menuDof() {
+  const d = camera.position.distanceTo(controls.target);
+  return { near: d - 1.6, nearLen: d * 0.35, far: d + 1, farLen: 24, farMax: 0.45, size: 0.013 };
+}
+// On the track: everything you have to steer around stays sharp, the mountains are soft
+const RIDE_DOF = { near: 4, nearLen: 2.8, far: 48, farLen: 110, size: 0.0075 };
+
+function drawRide(dt) {
+  const over = !ui.gameover.hidden;
+  const speed = paused || over || ride.intro ? 0 : Math.max(0, Math.min(1, (ride.speed - 13) / 17));
+  gfx.render(ride.scene, ride.camera, { dt, speed, dof: ride.intro ? { near: 2, nearLen: 1.5, far: 8, farLen: 20, farMax: 0.5, size: 0.0065 } : RIDE_DOF, blur: over ? 0.55 : paused ? 0.4 : 0 });
+}
+
+// If the computer can't keep up, take the graphics down a step (unless you chose a setting yourself)
+let slowFor = 0;
+function watchSpeed(dt) {
+  if (dt > 0.25 || localStorage.getItem(QUALITY_KEY)) return;
+  slowFor = dt > 1 / 24 ? slowFor + dt : Math.max(0, slowFor - dt * 2);
+  if (slowFor < 5) return;
+  slowFor = 0;
+  const next = { high: 'normal' }[gfx.qualityName];
+  if (next) changeQuality(next);
+}
+function changeQuality(name) {
+  gfx.setQuality(name);
+  resize();
+  showQuality();
+}
+function showQuality() {
+  const name = t('gfx_' + gfx.qualityName);
+  $('gfx-code').textContent = gfx.qualityName === 'high' ? '★★' : '★';
+  $('toggle-gfx').title = `${t('gfxTitle')}: ${name}`;
+  $('gfx-name').textContent = name;
+}
+
+let lastFrame = 0, fading = null;
+function loop(now = 0) {
+  // On fast screens (120 or 144 pictures a second) skip some: looks the same, and the computer stays cool and quiet
+  if (now - lastFrame < 12) { requestAnimationFrame(loop); return; }
+  lastFrame = now;
+  const real = clock.getDelta(), dt = Math.min(real, 0.05);
+  watchSpeed(real);
   const t = clock.elapsedTime;
 
+  if (title) {
+    title.update(dt);
+    if (title) gfx.render(title.scene, title.camera, { dt, speed: title.rush, dof: titleDof(title) });
+    requestAnimationFrame(loop);
+    return;
+  }
   if (ride) {
     if (!paused) ride.update(dt);
     updateHud(dt);
-    outline.render(ride.scene, ride.camera);
+    drawRide(dt);
     requestAnimationFrame(loop);
     return;
   }
 
-  // Particles in the menu: snow falls, sand blows sideways, dust drifts
-  const P = worldById(worldId).particles;
-  const p = flakeGeo.attributes.position.array;
-  for (let i = 0; i < FLAKES; i++) {
-    p[i * 3 + 1] -= dt * (P.fall * 0.5 + (i % 5) * 0.12);
-    p[i * 3] += (P.drift > 2 ? P.drift * 0.6 : Math.sin(t + i) * 0.1) * dt;
-    if (p[i * 3 + 1] < 0) p[i * 3 + 1] = 14;
-    if (p[i * 3 + 1] > 14) p[i * 3 + 1] = 0; // embers float up
-    if (p[i * 3] > 15) p[i * 3] = -15;
-  }
-  flakeGeo.attributes.position.needsUpdate = true;
-
+  if (fading) drawFade(dt);
+  env.u.uTime.value = surfaceTime.value = t;
+  weather.update(dt, camera, t);
   controls.update();
   animateCharacter(dad, 'dad', t, dt);
   animateCharacter(emmy, 'emmy', t, dt);
@@ -1062,29 +1127,127 @@ function loop() {
     pv.group.rotation.y = pv.group.userData.baseRot + Math.sin(t * 0.8) * 0.12;
     pv.group.children[0].userData.animate?.(t);
   }
-  outline.render(scene, camera);
+  // sharp on the riders, soft in the distance
+  gfx.render(scene, camera, { dt, dof: menuDof() });
   requestAnimationFrame(loop);
 }
+
+// ---------- full screen ----------
+// Browsers only allow this after a click or a key press, so it happens on the title screen.
+function goFullscreen() {
+  if (document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+    .then(() => navigator.keyboard?.lock?.(['Escape'])) // Esc stays the game's menu key (hold it to leave full screen)
+    .catch(() => {});                                     // not allowed here: just play in the window
+}
+$('toggle-full').addEventListener('click', () => { sound.play('click'); if (document.fullscreenElement) document.exitFullscreen(); else goFullscreen(); });
+
+// ---------- graphics quality button ----------
+$('toggle-gfx').addEventListener('click', () => {
+  sound.play('click');
+  const names = Object.keys(QUALITY), next = names[(names.indexOf(gfx.qualityName) + 1) % names.length];
+  localStorage.setItem(QUALITY_KEY, next);
+  changeQuality(next);
+});
+
+// ---------- the settings menu (the button with the screwdriver) ----------
+function openSettings(open) {
+  $('settings-menu').hidden = !open;
+  $('toggle-settings').classList.toggle('open', open);
+  $('toggle-settings').setAttribute('aria-expanded', open);
+}
+$('toggle-settings').addEventListener('click', () => { sound.play('click'); openSettings($('settings-menu').hidden); });
+document.addEventListener('click', e => { if (!e.target.closest?.('.settings')) openSettings(false); });
+
+// ---------- the title screen ----------
+const FADE = 3; // seconds
+const titleDof = s => ({ near: s.focus - 2, nearLen: s.focus * 0.35, far: s.focus + 3, farLen: 14, farMax: 0.45, size: 0.0065 });
+function drawFade(dt) {
+  const { title: s, picture } = fading;
+  if ((fading.left -= dt) <= 0) { endFade(); return; }
+  s.light();
+  s.linger(dt);
+  gfx.render(s.scene, s.camera, { dt, speed: s.rush, dof: titleDof(s) });
+  const from = renderer.domElement;
+  if (picture.width !== from.width || picture.height !== from.height) { picture.width = from.width; picture.height = from.height; }
+  picture.getContext('2d').drawImage(from, 0, 0);
+  menuLight();
+}
+function endFade() {
+  if (!fading) return;
+  fading.title.dispose();
+  fading = null;
+  $('title').remove();
+}
+function endTitle() {
+  if (!title) return;
+  // The title screen keeps playing on top, and slowly melts away into the menu
+  const picture = document.createElement('canvas');
+  picture.className = 't-picture';
+  fading = { title, picture, left: FADE };
+  title = null;
+  menuLight();
+  window.removeEventListener('keydown', titleKey, true);
+  $('title').prepend(picture);
+  $('title').style.setProperty('--fade', `${FADE}s`);
+  $('title').classList.add('fade');
+  document.body.classList.remove('titling');
+  sound.music('menu');
+  resize(); moveIndicator(); fitStartLabel();
+}
+function titlePress() {
+  if (!title) return;
+  if (!title.playing) {
+    goFullscreen();
+    $('title').className = 'play';
+    title.start();
+  } else if (title.time > 0.5) title.skip();
+}
+function titleKey(e) {
+  if (/^F\d+$/.test(e.key) || ['Control', 'Alt', 'Shift', 'Meta', 'Tab'].includes(e.key) || e.ctrlKey || e.altKey || e.metaKey) return;
+  e.preventDefault();
+  e.stopPropagation(); // this key is only for the title screen
+  if (!e.repeat) titlePress();
+}
+function slam() { // the landing: letters smash in, snow splats against the screen
+  $('title').classList.add('slam');
+  for (let i = 0; i < 16; i++) {
+    const s = document.createElement('i'), left = Math.random() < 0.5;
+    s.style.left = `${left ? Math.random() * 28 : 72 + Math.random() * 28}%`;
+    s.style.top = `${30 + Math.random() * 65}%`;
+    s.style.setProperty('--s', `${4 + Math.random() * 9}vmin`);
+    s.style.animationDelay = `${Math.random() * 0.15}s`;
+    $('title').querySelector('.t-splats').appendChild(s);
+  }
+}
+$('title').querySelectorAll('.t-logo span').forEach(w => {
+  w.innerHTML = [...w.textContent].map((c, i) => `<b style="--i:${i + Number(w.dataset.from)}">${c}</b>`).join('');
+});
+title = createTitle({ onSound: n => sound.play(n), onSlam: slam, onEnd: endTitle });
+window.addEventListener('keydown', titleKey, true);
+$('title').addEventListener('click', titlePress);
 
 // ---------- start ----------
 buildWorldTiles();
 buildSledTiles();
 setWorld(worldId);
+title.light();
 setMode(mode);
+showQuality();
 showName('dad');
 showName('emmy');
 $('wallet').textContent = wallet;
 resize();
-loop();
+requestAnimationFrame(loop);
 document.fonts?.ready.then(() => { moveIndicator(); fitStartLabel(); });
 
-// Stop the slow camera spin while the player is dragging
+// Stop the slow camera spin once the player drags
 controls.addEventListener('start', () => { controls.autoRotate = false; });
 
 // Expose for quick debugging in the browser console.
 // step(n) moves the game n frames forward by hand (handy when the page runs in a hidden tab).
 function debugStep(n = 1, dt = 1 / 60) {
   for (let i = 0; i < n; i++) { if (ride) { if (!paused) ride.update(dt); updateHud(dt); } }
-  if (ride) outline.render(ride.scene, ride.camera); else outline.render(scene, camera);
+  if (ride) drawRide(dt); else gfx.render(scene, camera, { dt, dof: menuDof() });
 }
-window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, setPaused, setMode, setWorld, setTab, pow, step: debugStep, renderer };
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, get title() { return title; }, idlers, setPaused, setMode, setWorld, setTab, step: debugStep, renderer, gfx, env };

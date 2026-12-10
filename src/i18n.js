@@ -5,6 +5,7 @@ export let lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'nl';
 
 const STR = {
   en: {
+    pressStart: 'Press any key to start', fullTitle: 'Full screen on/off', gfxTitle: 'Graphics', gfx_high: 'High', gfx_normal: 'Normal', settingsTitle: 'Settings', setSfx: 'Sound effects', setMusic: 'Music', setLang: 'Language',
     single: 'Single', duo: 'Duo', together: 'Together',
     world: 'World', sled: 'Sled', gifts: 'gifts', gameMode: 'Game mode',
     sfxTitle: 'Sound effects on/off', musicTitle: 'Music on/off', langTitle: 'Taal: Nederlands', walletTitle: 'Gifts collected in all your rides',
@@ -21,8 +22,8 @@ const STR = {
     arrows: 'Arrows', steer: 'Steer', speedKey: 'Speed', jumpKey: 'Jump', pause: 'pause', menuKey: 'menu', steerW: 'steer', speedW: 'speed', lean: 'lean', jumpW: 'jump', or: 'or',
     skipIntro: 'Press any key to skip', go: 'GO!', extraLife: 'Extra life!',
     faster: 'Faster!', levelN: 'Level {n}', newRecord: 'New record!', beat: 'beat {n} m',
-    giftRecord: 'Gift record!', moreThan: 'more than {n} gifts', shieldToast: 'Shield!', bathtubSaved: 'the bathtub saved you',
-    newRecordGo: '🏆 New record!', bestGo: 'Best: {n} m', newGiftRecord: 'New gift record!', giftRecordGo: 'Gift record: {n}',
+    giftRecord: 'New gift record!', moreThan: 'more than {n} gifts', shieldToast: 'Shield!', bathtubSaved: 'the bathtub saved you',
+    recDist: 'Distance record', recGifts: 'Gift record', checkpoint: 'Checkpoint!', timeUp: "Time's up!",
     wipeout: 'Wipeout!', oops: 'Oops!', crackTitle: 'Crack ahead!', crackSub: 'jump over it!',
     soloTitle: 'Single player', soloDesc: 'One rider, one sled. Pick who rides and dodge everything on the way down.',
     duoTitle: 'Duo', duoDesc: 'Two sleds side by side, never more than 8 m apart. You share 3 lives: grab hearts for more!',
@@ -30,6 +31,7 @@ const STR = {
     dadAria: "Dad's name", emmyAria: "Daughter's name",
   },
   nl: {
+    pressStart: 'Druk op een toets om te beginnen', fullTitle: 'Volledig scherm aan/uit', gfxTitle: 'Beeld', gfx_high: 'Hoog', gfx_normal: 'Normaal', settingsTitle: 'Instellingen', setSfx: 'Geluid', setMusic: 'Muziek', setLang: 'Taal',
     single: 'Solo', duo: 'Duo', together: 'Samen',
     world: 'Wereld', sled: 'Slee', gifts: 'cadeaus', gameMode: 'Spelmodus',
     sfxTitle: 'Geluidseffecten aan/uit', musicTitle: 'Muziek aan/uit', langTitle: 'Language: English', walletTitle: 'Cadeaus verzameld in al je ritten',
@@ -46,8 +48,8 @@ const STR = {
     arrows: 'Pijltjes', steer: 'Sturen', speedKey: 'Snelheid', jumpKey: 'Springen', pause: 'pauze', menuKey: 'menu', steerW: 'sturen', speedW: 'snelheid', lean: 'leunen', jumpW: 'springen', or: 'of',
     skipIntro: 'Druk op een toets om over te slaan', go: 'HUP!', extraLife: 'Extra leven!',
     faster: 'Sneller!', levelN: 'Level {n}', newRecord: 'Nieuw record!', beat: 'verder dan {n} m',
-    giftRecord: 'Cadeaurecord!', moreThan: 'meer dan {n} cadeaus', shieldToast: 'Schild!', bathtubSaved: 'het bad heeft je gered',
-    newRecordGo: '🏆 Nieuw record!', bestGo: 'Record: {n} m', newGiftRecord: 'Nieuw cadeaurecord!', giftRecordGo: 'Cadeaurecord: {n}',
+    giftRecord: 'Nieuw cadeaurecord!', moreThan: 'meer dan {n} cadeaus', shieldToast: 'Schild!', bathtubSaved: 'het bad heeft je gered',
+    recDist: 'Afstandsrecord', recGifts: 'Cadeaurecord', checkpoint: 'Checkpoint!', timeUp: 'Tijd is op!',
     wipeout: 'Onderuit!', oops: 'Oeps!', crackTitle: 'Kloof!', crackSub: 'spring eroverheen!',
     soloTitle: 'Eén speler', soloDesc: 'Eén rijder, één slee. Kies wie er rijdt en ontwijk alles op weg naar beneden.',
     duoTitle: 'Duo', duoDesc: 'Twee sleeën naast elkaar, nooit verder dan 8 m uit elkaar. Jullie delen 3 levens: pak hartjes voor meer!',
@@ -59,36 +61,12 @@ const STR = {
 // Lists of words that pick a random entry
 const LISTS = {
   en: {
-    cheers: { 50: 'Warming up!', 100: 'Nice!', 250: 'On fire!', 500: 'Unstoppable!', 750: 'Pro rider!', 1000: 'LEGEND!', master: 'Mountain master!', keep: 'Keep going!' },
+    cheers: { 250: 'On fire!', 500: 'Unstoppable!', 750: 'Pro rider!', 1000: 'LEGEND!', master: 'Mountain master!', keep: 'Keep going!' },
     medals: { diamond: ['Diamond', 'Legendary!'], gold: ['Gold', 'Amazing run!'], silver: ['Silver', 'Great run!'], bronze: ['Bronze', 'Nice run!'] },
-    pow: {
-      crash: [['BONK!', 'red'], ['CRASH!', 'red'], ['KA-POW!', ''], ['OUCH!', 'red'], ['BAM!', '']],
-      jump: [['BOING!', 'blue'], ['WHEE!', 'pink'], ['HOP!', 'green'], ['YIPPEE!', 'blue']],
-      launch: [['WHOOSH!', 'blue'], ['ZOOM!', 'purple'], ['YEEHAW!', ''], ['SKY HIGH!', 'blue']],
-      land: [['THUD!', ''], ['STOMP!', ''], ['BOOM!', 'red']],
-      gift: [['YOINK!', 'pink'], ['SWEET!', 'pink'], ['MINE!', 'pink'], ['GOTCHA!', 'green']],
-      level: [['FASTER!', 'green'], ['TURBO!', 'purple'], ['VROOOM!', 'green']],
-      shield: [['CLANG!', 'purple'], ['BLOCKED!', 'purple']],
-      record: [['KA-BOOM!', '']],
-      bounce: [['BOING!', 'blue'], ['SPROING!', 'pink'], ['BOUNCE!', 'green']],
-      crack: [['WHEW!', 'green'], ['CLEARED!', 'blue'], ['NICE JUMP!', 'green']],
-    },
   },
   nl: {
-    cheers: { 50: 'Opwarmen!', 100: 'Mooi!', 250: 'Lekker bezig!', 500: 'Niet te stoppen!', 750: 'Profrijder!', 1000: 'LEGENDE!', master: 'Bergmeester!', keep: 'Ga zo door!' },
+    cheers: { 250: 'Lekker bezig!', 500: 'Niet te stoppen!', 750: 'Profrijder!', 1000: 'LEGENDE!', master: 'Bergmeester!', keep: 'Ga zo door!' },
     medals: { diamond: ['Diamant', 'Legendarisch!'], gold: ['Goud', 'Geweldige rit!'], silver: ['Zilver', 'Super rit!'], bronze: ['Brons', 'Mooie rit!'] },
-    pow: {
-      crash: [['BOEM!', 'red'], ['KRAK!', 'red'], ['KA-BAF!', ''], ['AU!', 'red'], ['PATS!', '']],
-      jump: [['BOING!', 'blue'], ['JOEPIE!', 'pink'], ['HUP!', 'green'], ['JIEHAA!', 'blue']],
-      launch: [['ZOEF!', 'blue'], ['WOESJ!', 'purple'], ['JIEHAA!', ''], ['HEMELHOOG!', 'blue']],
-      land: [['BONK!', ''], ['STAMP!', ''], ['BOEM!', 'red']],
-      gift: [['HEBBES!', 'pink'], ['LEKKER!', 'pink'], ['VAN MIJ!', 'pink'], ['GEPAKT!', 'green']],
-      level: [['SNELLER!', 'green'], ['TURBO!', 'purple'], ['VROEEEM!', 'green']],
-      shield: [['KLANG!', 'purple'], ['GEBLOKT!', 'purple']],
-      record: [['KA-BOEM!', '']],
-      bounce: [['BOING!', 'blue'], ['STUITER!', 'pink'], ['HOPSA!', 'green']],
-      crack: [['PFIEUW!', 'green'], ['GEHAALD!', 'blue'], ['MOOIE SPRONG!', 'green']],
-    },
   },
 };
 

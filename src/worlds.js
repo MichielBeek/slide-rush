@@ -3,13 +3,13 @@
 // something low you can jump, a wide thing, a thing that moves...), so the
 // gameplay stays fair while each world looks different.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { toon } from './toon.js';
+import { toon, bake } from './toon.js';
 import {
-  pick, rand, mesh, makeTexture, randomTree, trackTree, buildSnowman, buildRock, buildLog, buildCrates, buildFence,
+  pick, rand, mesh, makeTexture, buildSnowman, buildRock, buildLog, buildCrates, buildFence,
   buildIgloo, buildPenguin, buildKicker, buildRamp, buildIce, buildMarker, buildMound, buildCabin,
-  buildSideFence, buildMountains,
+  buildSideFence,
 } from './props.js';
+import { randomTree, trackTree, forestTrees, buildMountainRange, iceMaterial } from './gfx/nature.js';
 import { snowPisteTexture, snowGroundTexture, sandPisteTexture, sandGroundTexture, dirtPisteTexture, dirtGroundTexture, ashPisteTexture, moonPisteTexture } from './textures.js';
 import {
   SAND, buildPalm, buildCactus, buildDesertBush, buildSandRock, buildSandcastle, buildPalmLog, buildPots,
@@ -36,36 +36,10 @@ import {
   moonIceMaterial, moonGroundTexture,
 } from './props-moon.js';
 
-/**
- * Glue all the pieces of a model that have the same material together, so the graphics
- * card draws it in a few steps instead of dozens. Models with named parts (those move
- * by themselves, like a penguin's flippers) stay as they are.
- */
+/** Glue the pieces of a model together, so the graphics card draws it in one go instead of dozens of times. */
 function flatten(model) {
-  let moves = false;
-  model.traverse(o => { if (o.name || (o.isObject3D && !o.isMesh && !o.isGroup && o.type !== 'Object3D')) moves = true; });
-  const out = new THREE.Group();
-  out.userData = { ...model.userData, pieces: model.children.length };
-  if (moves) { model.userData.pieces = model.children.length; return model; }
-  model.updateMatrixWorld(true);
-  const byMat = new Map();
-  model.traverse(o => {
-    if (!o.isMesh) return;
-    const key = o.material.uuid + o.castShadow + o.receiveShadow;
-    if (!byMat.has(key)) byMat.set(key, { like: o, geos: [] });
-    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
-    if (o.matrixWorld.determinant() < 0) { model.userData.mirrored = true; }
-    byMat.get(key).geos.push(g);
-  });
-  if (model.userData.mirrored) { model.userData.pieces = model.children.length; return model; }
-  for (const { like, geos } of byMat.values()) {
-    for (const name of new Set(geos.flatMap(g => Object.keys(g.attributes)))) {
-      if (!geos.every(g => g.attributes[name])) geos.forEach(g => g.deleteAttribute(name));
-    }
-    const m = new THREE.Mesh(mergeGeometries(geos), like.material);
-    m.castShadow = like.castShadow; m.receiveShadow = like.receiveShadow;
-    out.add(m);
-  }
+  const pieces = model.children.length, out = bake(model);
+  out.userData.pieces = pieces;
   return out;
 }
 /** Build `n` versions once, then hand out copies (copies are cheap to draw). */
@@ -120,7 +94,8 @@ const SNOW = {
   particles: { color: 0xffffff, size: 0.13, fall: 1.2, drift: 0.4, opacity: 0.85 },
   spray: 0xffffff,
   clouds: 14,
-  horizon: () => buildMountains(),
+  horizon: () => buildMountainRange({ gapAt: 0.33 }),
+  forest: forestTrees, // the deep woods further from the track
   tree: randomTree,
   marker: variants(() => buildMarker(), 1),
   sideFence: variants(() => buildSideFence(), 1),
@@ -128,7 +103,7 @@ const SNOW = {
   house: variants(() => buildCabin(), 1),
   watcher: penguin,
   obstacles: {
-    tree: () => { const m = trackTree(); m.scale.setScalar(1.1 + Math.random() * 0.5); m.rotation.y = Math.random() * 6; return { mesh: m, r: 0.65, h: 99 }; },
+    tree: () => { const m = trackTree(); m.scale.setScalar(0.85 + Math.random() * 0.4); m.rotation.y = Math.random() * 6; return { mesh: m, r: 0.65, h: 99 }; },
     statue: () => { const m = snowmen(); m.rotation.y = (Math.random() - 0.5) * 0.8; return { mesh: m, r: 0.55, h: 99 }; },
     rock: roundOrCluster(snowRock, { r: 0.62, h: 0.5 }, { r: 0.9, h: 0.55 }),
     log: double => ({ mesh: snowLogs[double ? 1 : 0](), hw: 1.3, hd: double ? 0.48 : 0.25, h: double ? 0.85 : 0.48 }),
@@ -138,7 +113,7 @@ const SNOW = {
     mover: () => ({ mesh: penguin(), r: 0.45, h: 99 }),
     kicker: () => ({ mesh: snowKicker(), hw: 1.2, hd: 1.0 }),
     ramp: () => ({ mesh: snowRamp(), hw: 1.2, hd: 1.5 }),
-    patch: (x, z, heightAt) => ({ mesh: buildIce(x, z, heightAt), hw: 2.2, hd: 3.4, slip: 0.18 }),
+    patch: (x, z, heightAt) => ({ mesh: buildIce(x, z, heightAt, iceMaterial()), hw: 2.2, hd: 3.4, slip: 0.18 }),
   },
   patchName: 'ice',
   patchText: '❄️ Slippery ice!',
@@ -454,6 +429,7 @@ const MOONWORLD = {
   sun: 0xffffff,
   podium: 0xb8bbc8,
   gravity: 0.6,
+  look: { cloudAmt: 0, stars: 1, discPow: 0, amb: 0xdfe4ff },
   ground: { low: MOON.low, high: MOON.high, texture: moonGroundTexture },
   piste: { color: MOON.piste, texture: moonPisteTexture },
   terrain: { hill: 1.2, bump: 0.45, hump: 1.5, bank: 1.0 },
@@ -566,20 +542,4 @@ function scaled(m, k) { m.scale.setScalar(k); return m; }
 /** One of this world's moving things */
 export function makeMover(W) {
   return pick([W.obstacles.mover, ...(EXTRA_MOVERS[W.id] || [])])();
-}
-
-/** Sky gradient texture for a world */
-export function skyTexture(world) {
-  const c = document.createElement('canvas');
-  c.width = 2; c.height = 256;
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, world.colors[0]);
-  grad.addColorStop(0.55, world.colors[1]);
-  grad.addColorStop(1, world.colors[2]);
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 2, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }

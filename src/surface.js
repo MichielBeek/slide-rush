@@ -5,6 +5,7 @@
 //  - tiny twinkling glints (snow crystals, sugar, mica in the sand).
 // Everything is looked up by position in the world, so it never stretches.
 import * as THREE from 'three';
+import { env } from './gfx/env.js';
 
 export const surfaceTime = { value: 0 }; // updated every frame by the ride
 
@@ -122,12 +123,12 @@ function micro(kind) {
 
 // What each world gets
 const LOOK = {
-  snow:    { micro: 'snow',     macro: 0.22, detail: 0.5,  glint: 1.0, glintColor: 0xdff4ff },
-  dunes:   { micro: 'sand',     macro: 0.25, detail: 0.6,  glint: 0.45, glintColor: 0xfff1c8 },
-  junk:    { micro: 'dirt',     macro: 0.3,  detail: 0.65, glint: 0.15, glintColor: 0xd8e6ff },
-  volcano: { micro: 'basalt',   macro: 0.3,  detail: 0.7,  glint: 0.35, glintColor: 0xffa050 },
+  snow:    { micro: 'snow',     macro: 0.22, detail: 0.5,  glint: 1.0, glintColor: 0xeaf6ff, relief: 0.75, sheen: 0.14 },
+  dunes:   { micro: 'sand',     macro: 0.25, detail: 0.6,  glint: 0.45, glintColor: 0xfff1c8, relief: 0.7, sheen: 0.06 },
+  junk:    { micro: 'dirt',     macro: 0.3,  detail: 0.65, glint: 0.15, glintColor: 0xd8e6ff, sheen: 0.05 },
+  volcano: { micro: 'basalt',   macro: 0.3,  detail: 0.7,  glint: 0.35, glintColor: 0xffa050, sheen: 0.08, lava: 1 },
   candy:   { micro: 'sugar',    macro: 0.2,  detail: 0.5,  glint: 0.9, glintColor: 0xffffff },
-  moon:    { micro: 'regolith', macro: 0.28, detail: 0.6,  glint: 0.35, glintColor: 0xe8ecff },
+  moon:    { micro: 'regolith', macro: 0.28, detail: 0.6,  glint: 0.35, glintColor: 0xe8ecff, relief: 0.8, clouds: 0, sheen: 0.06 },
 };
 
 /**
@@ -140,7 +141,8 @@ export function enhanceSurface(mat, worldId, { scale = 0.55, track = false } = {
     uMacro: { value: macro() }, uMicro: { value: micro(L.micro) },
     uMacroAmt: { value: L.macro }, uDetailAmt: { value: L.detail * (track ? 0.8 : 1) },
     uScale: { value: scale }, uGlint: { value: L.glint }, uGlintColor: { value: new THREE.Color(L.glintColor) },
-    uTime: surfaceTime,
+    uRelief: { value: L.relief ?? 0.5 }, uCloudSh: { value: L.clouds ?? 1 }, uSheen: { value: L.sheen ?? 0.1 }, uLava: { value: L.lava ?? 0 }, uGlow: env.u.uGlow,
+    uTime: surfaceTime, uSunDir: env.u.uSunDir, uRimCol: env.u.uRimCol,
   };
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
@@ -151,31 +153,52 @@ export function enhanceSurface(mat, worldId, { scale = 0.55, track = false } = {
       .replace('#include <common>', `#include <common>
 varying vec3 vSurfPos;
 uniform sampler2D uMacro, uMicro;
-uniform float uMacroAmt, uDetailAmt, uScale, uGlint, uTime;
-uniform vec3 uGlintColor;
-float surfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+uniform float uMacroAmt, uDetailAmt, uScale, uGlint, uTime, uRelief, uCloudSh, uSheen, uLava, uGlow;
+uniform vec3 uGlintColor, uSunDir, uRimCol;
+float surfHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float bumps(vec2 wp) { return texture2D(uMicro, wp * uScale * 0.18).r * 0.65 + texture2D(uMicro, wp * uScale * 0.71 + 0.5).r * 0.35; }
+// one layer of glittering crystals
+float glitter(vec2 wp, float size, float rare) {
+  vec2 cell = floor(wp * size), f = fract(wp * size) - 0.5;
+  float h = surfHash(cell);
+  vec2 o = (vec2(surfHash(cell + 1.7), surfHash(cell + 5.3)) - 0.5) * 0.6;
+  float shape = smoothstep(0.2, 0.0, length(f - o)) + 0.6 * smoothstep(0.035, 0.0, min(abs(f.x - o.x), abs(f.y - o.y))) * smoothstep(0.42, 0.0, length(f - o));
+  float turn = sin(h * 80.0 + uTime * (0.8 + h * 2.0) + dot(cameraPosition.xz, vec2(1.3, 0.9)) * (0.6 + h) + cell.x * 0.7);
+  return step(rare, h) * shape * pow(max(0.0, turn), 14.0);
+}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
   vec2 wp = vSurfPos.xz;
   float m = texture2D(uMacro, wp * 0.011).r * 0.6 + texture2D(uMacro, wp * 0.037 + 0.3).r * 0.4;
-  float d = texture2D(uMicro, wp * uScale * 0.18).r;
-  float d2 = texture2D(uMicro, wp * uScale * 0.71 + 0.5).r;
-  float fade = clamp(1.0 - length(vSurfPos - cameraPosition) / 70.0, 0.25, 1.0); // fine detail fades in the distance
+  float d = bumps(wp);
+  float dist = length(vSurfPos - cameraPosition);
+  float fade = clamp(1.0 - dist / 70.0, 0.25, 1.0); // fine detail fades in the distance
   diffuseColor.rgb *= 1.0 + (m - 0.5) * 2.0 * uMacroAmt;
-  diffuseColor.rgb *= 1.0 + ((d - 0.5) * 0.65 + (d2 - 0.5) * 0.35) * 2.0 * uDetailAmt * fade;
+  diffuseColor.rgb *= 1.0 + (d - 0.5) * 2.0 * uDetailAmt * fade;
+  // little ridges catch the light on the side of the sun
+  vec2 toSun = normalize(uSunDir.xz + 0.0001);
+  float near = clamp(1.0 - dist / 32.0, 0.0, 1.0);
+  float ridge = (bumps(wp + toSun * 0.05) - d) * near;
+  ridge += (texture2D(uMacro, (wp + toSun * 0.5) * 0.12).r - texture2D(uMacro, wp * 0.12).r) * 1.4 * clamp(1.0 - dist / 90.0, 0.0, 1.0);
+  diffuseColor.rgb *= 1.0 - clamp(ridge * uRelief * 2.2, -0.16, 0.3) * vec3(1.0, 0.85, 0.5);
+  // shadows of clouds drift over the mountain
+  float cl = texture2D(uMacro, wp * 0.0042 + vec2(uTime * 0.0045, uTime * 0.002)).r * 0.65 + texture2D(uMacro, wp * 0.0097 - uTime * 0.003).r * 0.35;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.83, 1.0), smoothstep(0.5, 0.42, cl) * uCloudSh);
 }`)
       .replace('#include <opaque_fragment>', `{
-  // tiny glints that twinkle as you ride past
-  vec2 cell = floor(vSurfPos.xz * 7.0);
-  float h = surfHash(cell);
-  vec2 f = fract(vSurfPos.xz * 7.0) - 0.5;
-  float spark = step(0.965, h) * smoothstep(0.22, 0.0, length(f));
-  spark *= pow(0.5 + 0.5 * sin(uTime * (2.0 + h * 5.0) + h * 60.0 + dot(cameraPosition.xz, vec2(0.8))), 6.0);
-  float near = clamp(1.0 - length(vSurfPos - cameraPosition) / 30.0, 0.0, 1.0);
-  outgoingLight += uGlintColor * spark * near * uGlint * 1.4;
+  float dist = length(vSurfPos - cameraPosition), near = clamp(1.0 - dist / 34.0, 0.0, 1.0);
+  float sunlit = clamp(dot(reflectedLight.directDiffuse, vec3(0.5)), 0.12, 1.0);
+  // crystals that sparkle as you ride past
+  float g = glitter(vSurfPos.xz, 5.0, 0.86) * 1.4 + glitter(vSurfPos.xz * 1.31 + 7.0, 9.0, 0.8) + glitter(vSurfPos.xz * 0.77 - 3.0, 2.6, 0.93) * 2.0;
+  outgoingLight += mix(uGlintColor, uRimCol, 0.3) * g * near * uGlint * sunlit * 3.2;
+  // glowing cracks: orange spots give light
+  if (uLava > 0.0) { float hot = smoothstep(0.12, 0.4, diffuseColor.r - diffuseColor.b * 1.6); outgoingLight += vec3(1.0, 0.32, 0.06) * hot * uGlow * (0.45 + 0.2 * sin(uTime * 1.7 + vSurfPos.x * 0.6 + vSurfPos.z * 0.4)) * clamp(1.2 - dist / 90.0, 0.2, 1.0); }
+  // seen at a flat angle, the surface mirrors a little of the sky
+  float flatly = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
+  outgoingLight += uRimCol * flatly * uSheen;
 }
 #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'surface-' + worldId + (track ? '-t' : '');
+  mat.customProgramCacheKey = () => 'surface2-' + worldId + (track ? '-t' : '');
   return mat;
 }
