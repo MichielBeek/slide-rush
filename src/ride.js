@@ -73,6 +73,36 @@ export function trackCenter(z) {
 
 // Height of the snow: small rolling hills on the track, banks and bigger hills beside it.
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// ---------- bumps, drops and crests in the track itself ----------
+// Every 76 m of track has 44 m of something bumpy and then 32 m of calmer track
+// (that is where the cracks go, so you always get a fair run-up).
+const PERIOD = 76, BUMPY = 44, FIRST = 62;
+const FEATURES = ['rollers', 'drop', 'moguls', 'crest', 'halfpipe', 'steps', 'twist'];
+let terrainSeed = 0;                              // different every ride
+const hash = k => { const v = Math.sin(k * 127.1 + terrainSeed * 3.7) * 43758.5453; return v - Math.floor(v); };
+function trackFeature(d, v, u) {                  // v = meters right of the middle, u = |v|
+  if (d < FIRST) return 0;
+  const k = Math.floor((d - FIRST) / PERIOD), t = d - FIRST - k * PERIOD;
+  if (t > BUMPY) return 0;
+  const kind = FEATURES[Math.floor(hash(k) * FEATURES.length)];
+  const grow = 0.75 + 0.25 * Math.min(1, d / 600);
+  const env = smooth(0, 8, t) * smooth(BUMPY, BUMPY - 8, t); // fades in and out
+  const side = hash(k + 0.5) < 0.5 ? -1 : 1;
+  let h = 0;
+  switch (kind) {
+    case 'rollers': h = env * 1.15 * (0.5 - 0.5 * Math.cos(t / 11 * Math.PI * 2)); break;             // a row of waves
+    case 'drop': h = 2.8 * smooth(2, 28, t) * smooth(38, 29.5, t); break;                             // up to an edge, and down you go
+    case 'crest': h = 3.3 * Math.sin(Math.PI * t / BUMPY) ** 2; break;                                // one big hilltop
+    case 'moguls': h = env * 0.9 * (0.5 + 0.5 * Math.sin(t * 0.8) * Math.sin(v * 1.05 + t * 0.12)); break; // lots of little hills
+    case 'halfpipe': h = env * 1.9 * Math.min(1.3, (u / HALF_WIDTH) ** 2) - env * 0.3; break;         // a gully with high sides
+    case 'steps': h = 1.15 * (smooth(3, 13, t) * smooth(18, 14, t) + smooth(18, 28, t) * smooth(33, 29, t) + smooth(33, 39, t) * smooth(BUMPY, 40, t)); break; // jump, jump, jump
+    case 'twist': h = env * side * v * 0.17 * Math.sin(t / BUMPY * Math.PI * 2); break;               // tilts left, then right
+  }
+  return h * grow * (1 - 0.75 * smooth(HALF_WIDTH + 1, HALF_WIDTH + 9, u));
+}
+/** Meters into the calm stretch at distance d (below 0: still in the bumpy part) */
+const calmAt = d => ((((d - FIRST) % PERIOD) + PERIOD) % PERIOD) - BUMPY;
+
 let TERRAIN = { hill: 1.25, bump: 0.42, hump: 1.1, bank: 1 }; // set by each world
 export function groundHeight(x, z) {
   const d = Math.max(0, -z);
@@ -81,7 +111,8 @@ export function groundHeight(x, z) {
   let h = T.hill * Math.sin(d / 11 + Math.sin(x * 0.07)) * Math.sin(d / 27 + 0.6)  // rolling hills
         + T.bump * Math.sin(d / 5.7 + x * 0.15)                                    // small bumps
         + T.hump * Math.sin(d / 47 + 0.4) * Math.sin(x / 13 + d / 90);             // big, slow humps
-  h *= smooth(15, 70, d); // the start area is flat
+  h = h * 1.25 * smooth(15, 70, d); // the start area is flat
+  h += trackFeature(d, x - trackCenter(z), u);
   const bank = smooth(HALF_WIDTH - 0.5, HALF_WIDTH + 10, u);
   h += bank * T.bank * (1.7 + 1.5 * Math.sin(x / 9 + d / 14) + 1.1 * Math.sin(d / 33 - x / 21));
   // You ride down a ridge: beyond the banks the mountain falls away on both sides
@@ -173,6 +204,7 @@ export function createRide({
 }) {
   const W = worldById(worldId);
   TERRAIN = W.terrain;
+  terrainSeed = Math.random() * 100;
   const G = GRAVITY * (W.gravity ?? 1); // the Moon has low gravity
   const scene = new THREE.Scene();
   scene.background = skyTexture(W);
@@ -194,7 +226,10 @@ export function createRide({
 
   const mountains = W.horizon();
   mountains.scale.set(1.9, 0.95, 1.9); // far away, on the other side of the valley
-  for (const o of mountains.children) if (o.isMesh && o.position.y > 80) o.scale.y *= 2; // (the sun and the Earth stay round)
+  const sky = new THREE.Group(); // the sun and the Earth: scaled evenly, so they stay round
+  sky.scale.setScalar(1.9);
+  for (const o of [...mountains.children]) if (o.isMesh && o.position.y > 80) { o.position.y *= 0.75; sky.add(o); }
+  scene.add(sky);
   scene.add(mountains);
   const valley = buildValley(W);
   scene.add(valley);
@@ -230,7 +265,9 @@ export function createRide({
     for (let i = 0; i < pos.count; i++) {
       // plane is rotated: its local y points along -z of the world
       const h = groundHeight(gx + pos.getX(i), gz - pos.getY(i));
-      pos.setZ(i, h - 0.03);
+      // (a bit lower right under the track, so it never pokes through it)
+      const px = gx + pos.getX(i), pz = gz - pos.getY(i);
+      pos.setZ(i, h - 0.03 - 0.4 * smooth(HALF_WIDTH + 0.2, HALF_WIDTH - 2, Math.abs(px - trackCenter(pz))));
       tmpColor.lerpColors(lowSnow, highSnow, Math.min(1, Math.max(0, (h + 1.2) / 5)));
       groundGeo.attributes.color.setXYZ(i, tmpColor.r, tmpColor.g, tmpColor.b);
     }
@@ -241,7 +278,7 @@ export function createRide({
   }
 
   // ---------- groomed piste: a ribbon that follows the winding, bumpy track ----------
-  const SEG = 150, STEP = 2, ACROSS = 10;
+  const SEG = 205, STEP = 1, ACROSS = 13;
   const pistePos = new Float32Array((SEG + 1) * ACROSS * 3);
   const pisteUv = new Float32Array((SEG + 1) * ACROSS * 2);
   const pisteIdx = [];
@@ -254,14 +291,21 @@ export function createRide({
   const pisteGeo = new THREE.BufferGeometry();
   pisteGeo.setAttribute('position', new THREE.BufferAttribute(pistePos, 3));
   pisteGeo.setAttribute('uv', new THREE.BufferAttribute(pisteUv, 2));
+  const pisteCol = new Float32Array((SEG + 1) * ACROSS * 3).fill(1); // light and shade on the bumps
+  pisteGeo.setAttribute('color', new THREE.BufferAttribute(pisteCol, 3));
   pisteGeo.setIndex(pisteIdx);
-  const piste = new THREE.Mesh(pisteGeo, enhanceSurface(toon(W.piste.color, { outline: false, map: W.piste.texture() }).clone(), W.id, { track: true }));
+  const pisteMat = toon(W.piste.color, { outline: false, map: W.piste.texture() }).clone();
+  pisteMat.vertexColors = true;
+  // hollows take on a deeper shade of the ground's own color
+  const shadeTint = new THREE.Color(W.ground.low);
+  shadeTint.multiplyScalar(0.62 / Math.max(shadeTint.r, shadeTint.g, shadeTint.b));
+  const piste = new THREE.Mesh(pisteGeo, enhanceSurface(pisteMat, W.id, { track: true }));
   piste.receiveShadow = true;
   piste.frustumCulled = false;
   world.add(piste);
 
   function updatePiste(frontZ, backZ) {
-    const start = Math.ceil((backZ + 30) / STEP) * STEP;
+    const start = Math.ceil((backZ + 16) / STEP) * STEP;
     const w = HALF_WIDTH + 0.6;
     for (let i = 0; i <= SEG; i++) {
       const z = start - i * STEP;
@@ -277,6 +321,16 @@ export function createRide({
         pisteUv[k * 2 + 1] = -z / 6;
       }
     }
+    // slopes facing you catch the light, slopes facing away (and hollows) fall in the shade
+    const at = (i, j) => pistePos[(Math.min(SEG, Math.max(0, i)) * ACROSS + Math.min(ACROSS - 1, Math.max(0, j))) * 3 + 1];
+    for (let i = 0; i <= SEG; i++) for (let j = 0; j < ACROSS; j++) {
+      const along = (at(i + 1, j) - at(i - 1, j)) / 2, over = (at(i, j + 1) - at(i, j - 1)) / 2.4;
+      const dip = (at(i + 3, j) + at(i - 3, j)) / 2 - at(i, j);
+      const k = Math.min(1, Math.max(0, 0.12 - along * 1.5 - over * 0.8 + dip * 0.5));
+      const q = (i * ACROSS + j) * 3;
+      pisteCol[q] = 1 + (shadeTint.r - 1) * k; pisteCol[q + 1] = 1 + (shadeTint.g - 1) * k; pisteCol[q + 2] = 1 + (shadeTint.b - 1) * k;
+    }
+    pisteGeo.attributes.color.needsUpdate = true;
     pisteGeo.attributes.position.needsUpdate = true;
     pisteGeo.attributes.uv.needsUpdate = true;
     pisteGeo.computeVertexNormals();
@@ -435,6 +489,8 @@ export function createRide({
       if (type === 'patch') o = makeObstacle(type, d, x, oz);
       Object.assign(o, { type, x, z: oz, x0: x });
       o.mesh.position.set(x, groundHeight(x, oz), oz);
+      const pitch = Math.atan((groundHeight(x, oz + 0.7) - groundHeight(x, oz - 0.7)) / -1.4);
+      if (!STAND[type] && type !== 'patch') o.mesh.rotation.x = pitch; // lies flat on the bumps
       if (STAND[type]) { o.mesh.rotation.x = -SLOPE * STAND[type]; o.mesh.position.y -= STAND[type] * 0.12; }
       world.add(o.mesh);
       obstacles.push(o);
@@ -832,10 +888,15 @@ export function createRide({
     while (nextObstacleZ > frontZ - 130) {
       const od = -nextObstacleZ;
       if (od >= nextCrackD && Math.abs(od + 14 - nextMilestone(od)) > 14) {
-        const len = spawnCracks(nextObstacleZ - 12);            // a clear run-up...
-        nextObstacleZ -= 12 + len + 14;                          // ...and room to land
-        nextCrackD = -nextObstacleZ + rand(60, 130) * Math.max(0.55, 1 - od / 4000);
-        continue;
+        // only in a calm stretch of track: wait for it, then go to its start (after a clear run-up)
+        const calm = calmAt(od + 12), skip = calm < 1 ? 1 - calm : 0;
+        if (calm < 12 && skip < 22 && Math.abs(od + skip + 14 - nextMilestone(od + skip)) > 14) {
+          const start = nextObstacleZ - skip - 12;
+          const len = spawnCracks(start);
+          nextObstacleZ = start - len - 14;                      // ...and room to land
+          nextCrackD = -nextObstacleZ + rand(35, 100) * Math.max(0.5, 1 - od / 4000);
+          continue;
+        }
       }
       spawnRow(nextObstacleZ);
       nextObstacleZ -= rowGap(Math.max(d, -nextObstacleZ));
@@ -892,7 +953,7 @@ export function createRide({
     let dir = (held(k.right) ? 1 : 0) - (held(k.left) ? 1 : 0);
     pl.lean = k.leanLeft ? (held(k.leanRight) ? 1 : 0) - (held(k.leanLeft) ? 1 : 0) : 0;
     dir = THREE.MathUtils.clamp(dir + pl.lean * 0.35, -1.25, 1.25);
-    const accel = c.steerAccel * m.steer * (onIce ? slip : 1) * (pl.airborne ? 0.4 : 1);
+    const accel = c.steerAccel * m.steer * (onIce ? slip : 1) * (pl.airborne ? 0.55 : 1);
     const dv = dir * steerMax - pl.vx;
     pl.vx += THREE.MathUtils.clamp(dv, -accel * dt, accel * dt);
     pl.x += pl.vx * dt;
@@ -906,8 +967,8 @@ export function createRide({
       // Over a sharp hilltop the snow drops away faster than gravity: you fly a bit!
       if (pl.speed > 12 && (gvy - pl.groundVy) / Math.max(dt, 0.001) < -G * 1.1) {
         pl.airborne = true;
-        pl.vy = pl.groundVy;
-        pl.hop = 0.2; // a natural hop: you can still jump for a moment
+        pl.vy = Math.min(pl.groundVy, 4.5); // (never absurdly high)
+        pl.hop = 0.35; // a natural hop: you can still jump for a moment
       } else {
         pl.alt = gh;
       }
@@ -918,7 +979,7 @@ export function createRide({
     pl.hop = Math.max(0, (pl.hop || 0) - dt);
     if (pl.jumpQueued > 0 && (!pl.airborne || pl.hop > 0)) {
       pl.hop = 0;
-      pl.vy = Math.max(0, gvy) + c.jump * m.jump;
+      pl.vy = THREE.MathUtils.clamp(gvy, 0, 3) + c.jump * m.jump;
       pl.airborne = true;
       pl.jumpQueued = 0;
       jumps++;
@@ -935,7 +996,7 @@ export function createRide({
         pl.alt = gh; pl.vy = 0; pl.airborne = false; pl.squash = 0.25;
         emitSpray(pl, 14, 1.2);
         if (pl.jumpQueued > 0) { // jump pressed just before landing: bounce right off again
-          pl.vy = Math.max(0, gvy) + c.jump * m.jump; pl.airborne = true; pl.alt += 0.01; pl.jumpQueued = 0;
+          pl.vy = THREE.MathUtils.clamp(gvy, 0, 3) + c.jump * m.jump; pl.airborne = true; pl.alt += 0.01; pl.jumpQueued = 0;
           jumps++;
           onEvent?.('jump', { by: pl.id });
         }
@@ -1055,6 +1116,7 @@ export function createRide({
     sun.position.copy(tmp).add(new THREE.Vector3(8, 18, 6));
     mountains.position.set(camera.position.x, camera.position.y - VALLEY_DEPTH, camera.position.z);
     valley.position.copy(mountains.position);
+    sky.position.copy(mountains.position);
     valley.userData.scroll(cx * 0.5, cz * 0.5);
   }
 
