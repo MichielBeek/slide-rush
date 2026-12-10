@@ -94,7 +94,7 @@ const LISTS = {
 
 // Dutch names and descriptions for worlds, sleds and abilities (English lives in worlds.js / sleds.js)
 const NL_WORLDS = {
-  snow: { name: 'Gladde berg', tagline: 'Verse poedersneeuw, dennenbomen en pinguïns.', patchText: '❄️ Glad ijs!' },
+  snow: { name: 'Sneeuwberg', tagline: 'Verse poedersneeuw, dennenbomen en pinguïns.', patchText: '❄️ Glad ijs!' },
   dunes: { name: 'Woestijn', tagline: 'Heet zand, hoge duinen en rollende bolletjes woestijngras.', patchText: '🏜️ Drijfzand! Je gaat langzamer…' },
   junk: { name: 'Schroothoop', tagline: 'Bergen schroot, rollende banden en olievlekken.', patchText: '🛢️ Olievlek!' },
   volcano: { name: 'Vulkaan', tagline: 'Gloeiende lavascheuren, as in de lucht en rollende rotsblokken.', patchText: '🔥 Plakkerige lavakorst! Je gaat langzamer…' },
