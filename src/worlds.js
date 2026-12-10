@@ -3,6 +3,7 @@
 // something low you can jump, a wide thing, a thing that moves...), so the
 // gameplay stays fair while each world looks different.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon } from './toon.js';
 import {
   pick, rand, mesh, makeTexture, randomTree, trackTree, buildSnowman, buildRock, buildLog, buildCrates, buildFence,
@@ -35,11 +36,43 @@ import {
   moonIceMaterial, moonGroundTexture,
 } from './props-moon.js';
 
+/**
+ * Glue all the pieces of a model that have the same material together, so the graphics
+ * card draws it in a few steps instead of dozens. Models with named parts (those move
+ * by themselves, like a penguin's flippers) stay as they are.
+ */
+function flatten(model) {
+  let moves = false;
+  model.traverse(o => { if (o.name || (o.isObject3D && !o.isMesh && !o.isGroup && o.type !== 'Object3D')) moves = true; });
+  const out = new THREE.Group();
+  out.userData = { ...model.userData, pieces: model.children.length };
+  if (moves) { model.userData.pieces = model.children.length; return model; }
+  model.updateMatrixWorld(true);
+  const byMat = new Map();
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    const key = o.material.uuid + o.castShadow + o.receiveShadow;
+    if (!byMat.has(key)) byMat.set(key, { like: o, geos: [] });
+    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
+    if (o.matrixWorld.determinant() < 0) { model.userData.mirrored = true; }
+    byMat.get(key).geos.push(g);
+  });
+  if (model.userData.mirrored) { model.userData.pieces = model.children.length; return model; }
+  for (const { like, geos } of byMat.values()) {
+    for (const name of new Set(geos.flatMap(g => Object.keys(g.attributes)))) {
+      if (!geos.every(g => g.attributes[name])) geos.forEach(g => g.deleteAttribute(name));
+    }
+    const m = new THREE.Mesh(mergeGeometries(geos), like.material);
+    m.castShadow = like.castShadow; m.receiveShadow = like.receiveShadow;
+    out.add(m);
+  }
+  return out;
+}
 /** Build `n` versions once, then hand out copies (copies are cheap to draw). */
 function variants(build, n) {
   let list = null;
   return () => {
-    list ??= Array.from({ length: n }, (_, i) => build(i));
+    list ??= Array.from({ length: n }, (_, i) => flatten(build(i)));
     return pick(list).clone();
   };
 }
@@ -54,7 +87,7 @@ function weighted(entries) {
 }
 const roundOrCluster = (make, small, big) => () => {
   const m = make();
-  return m.children.length > 2 ? { mesh: m, ...big } : { mesh: m, ...small };
+  return m.userData.pieces > 2 ? { mesh: m, ...big } : { mesh: m, ...small };
 };
 
 // ---------------------------------------------------------------------
@@ -437,7 +470,7 @@ const MOONWORLD = {
   obstacles: {
     tree: () => { const m = spires(); m.rotation.y = Math.random() * 6; return { mesh: m, r: 0.55, h: 99 }; },
     statue: () => { const m = rockets(); m.rotation.y = Math.random() * 6; return { mesh: m, r: 0.55, h: 99 }; },
-    rock: () => { const m = moonRocks(); return m.children.length > 3 ? { mesh: m, r: 0.9, h: 0.55 } : { mesh: m, r: 0.62, h: 0.5 }; },
+    rock: () => { const m = moonRocks(); return m.userData.pieces > 3 ? { mesh: m, r: 0.9, h: 0.55 } : { mesh: m, r: 0.62, h: 0.5 }; },
     log: double => ({ mesh: panels[double ? 1 : 0](), hw: 1.3, hd: double ? 0.48 : 0.25, h: double ? 0.88 : 0.48 }),
     crates: two => ({ mesh: supplies[two ? 1 : 0](), hw: 0.36, hd: 0.36, h: two ? 1.25 : 0.62 }),
     fence: () => ({ mesh: laser(), hw: 1.3, hd: 0.12, h: 0.6 }),

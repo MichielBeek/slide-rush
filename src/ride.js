@@ -354,6 +354,7 @@ export function createRide({
   // Things stand straight up, like real trees on a real mountain: you see them leaning
   // against the slope, which shows how steep it is. (stand: 1 = upright, 0 = flat on the slope)
   function addDecor(obj, x, z, sink = 0, stand = 1) {
+    obj.userData.frozen = false; // (copies inherit this note from their original)
     obj.rotation.x = -SLOPE * stand;
     obj.position.set(x, groundHeight(x, z) - sink, z);
     world.add(obj);
@@ -939,7 +940,7 @@ export function createRide({
 
   // Fill the world in front of the riders and clean up behind them
   function populate(frontZ, backZ) {
-    while (nextDecorZ > frontZ - 170) { spawnDecor(nextDecorZ); nextDecorZ -= 3.5; }
+    while (nextDecorZ > frontZ - 155) { spawnDecor(nextDecorZ); nextDecorZ -= 3.5; }
     const d = -frontZ;
     while (nextObstacleZ > frontZ - 130) {
       const od = -nextObstacleZ;
@@ -959,6 +960,12 @@ export function createRide({
     }
     while (-nextSignM > frontZ - 170) { spawnSign(nextSignM); nextSignM += 50; }
     while (nextGiftZ > frontZ - 120) { spawnGiftLine(nextGiftZ); nextGiftZ -= rand(24, 42); }
+    // Scenery never moves: work out its place once, instead of every frame (saves a lot of time)
+    for (let i = decor.length - 1; i >= 0 && !decor[i].userData.frozen; i--) {
+      decor[i].userData.frozen = true;
+      decor[i].updateMatrixWorld(true);
+      decor[i].traverse(o => { o.matrixAutoUpdate = false; });
+    }
     for (let i = gifts.length - 1; i >= 0; i--) {
       if (gifts[i].position.z > backZ + 15) { world.remove(gifts[i]); gifts.splice(i, 1); }
     }
