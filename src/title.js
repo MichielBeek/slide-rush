@@ -12,7 +12,7 @@ import { worldById } from './worlds.js';
 import { sledById } from './sleds.js';
 import { SLED_SIZES } from './ride.js';
 import { toon } from './toon.js';
-import { applyPose, lerp, ramp } from './idle.js';
+import { applyPose, lerp, ramp, hands, SIT_ARMS } from './pose.js';
 
 const TAKEOFF = 1.5, LAND = 3.2, END = 4.9; // the moments of the show, in seconds
 const TILT = 0.16;                          // how steep the hill is
@@ -133,8 +133,9 @@ export function createTitle({ onSound, onSlam, onEnd }) {
         a.model.position.set(0, a.deck, a.seatZ);
         a.model.rotation.set(0, Math.PI, 0);
         const air = ramp(TAKEOFF, TAKEOFF + 0.3, t) - ramp(LAND - 0.25, LAND, t), arms = air * (2.1 + Math.sin(t * 16) * 0.25);
+        const arm = lerp(SIT_ARMS.armLx, 0, air), bend = lerp(SIT_ARMS.elbowL, 0.4 + Math.sin(t * 13 + a.side) * 0.3, air);
         applyPose(a.model, {
-          sit: 1, armLx: lerp(-0.95, 0, air), armRx: lerp(-0.95, 0, air), armLz: -0.18 - arms, armRz: 0.18 + arms,
+          sit: 1, armLx: arm, armRx: arm, armLz: SIT_ARMS.armLz - arms, armRz: SIT_ARMS.armRz + arms, elbowL: bend, elbowR: bend,
           headZ: t === 0 ? Math.sin(idle * 3 + a.side) * 0.12 : 0, headY: t === 0 ? -a.side * 0.15 : 0,
         });
       } else { // jump off and strike a pose
@@ -143,13 +144,23 @@ export function createTitle({ onSound, onSlam, onEnd }) {
         w.set(a.side * 0.72, 0, 17.6);
         const e = ramp(0, 1, k), p = Math.max(0, s - 0.4);
         a.model.position.lerpVectors(v, w, e);
-        a.model.position.y += Math.sin(k * Math.PI) * 1.0 + (small ? Math.abs(Math.sin(p * 6.5)) * 0.2 : 0);
+        const bounce = Math.abs(Math.sin(p * 6.5)); // Emmy keeps jumping for joy
+        a.model.position.y += Math.sin(k * Math.PI) * 1.0 + (small ? bounce * 0.2 : 0);
         a.model.rotation.set(-TILT * e, lerp(a.side * 0.9, 0, e) - (small ? (1 - e) * Math.PI * 2 : 0), 0);
-        const pump = Math.max(0, Math.sin(p * 9)), arms = small ? 2.5 + Math.sin(p * 14) * 0.2 : 1.8 + pump * 0.5;
-        applyPose(a.model, {
-          sit: 1 - e, armLz: -lerp(0.12, arms, e), armRz: lerp(0.12, arms, e), legsZ: e * (small ? 0.08 : 0.16),
-          big: small ? 1 : 1 + pump * 0.05 * e, headZ: Math.sin(p * 6) * 0.1 * e,
-        });
+        const pump = Math.max(0, Math.sin(p * 9)), air = Math.sin(k * Math.PI), landed = ramp(0.75, 1, k);
+        const pose = small
+          ? { // knees pulled up in the air, toes down; a soft landing each time
+            armLz: -lerp(0.2, 2.5 + Math.sin(p * 14) * 0.2, e), armRz: lerp(0.2, 2.5 - Math.sin(p * 14) * 0.2, e),
+            elbowL: 0.35 + Math.sin(p * 14) * 0.2 * e, elbowR: 0.35 - Math.sin(p * 14) * 0.2 * e,
+            tip: Math.min(1, bounce * 2) * landed, down: Math.max(0, 0.45 - bounce) * 0.35 * landed,
+            kneeL: air * 1.6, kneeR: air * 0.9, legLx: -air * 0.9, legRx: -air * 0.2, air: landed ? bounce * 0.2 : 1,
+          }
+          : { // Papa: double biceps
+            ...hands([0.36 - pump * 0.12, 0.46 - pump * 0.06, 0.04], [1, -0.25, 0]), ikL: e, ikR: e, wristLx: -0.5 * e, wristRx: -0.5 * e,
+            footLx: -0.2 * e, footRx: 0.2 * e, down: (0.06 + pump * 0.08) * landed, twist: Math.sin(p * 3) * 0.2 * e,
+            tuck: air * 0.6, big: 1 + pump * 0.05 * e, air: 1 - landed,
+          };
+        applyPose(a.model, { ...pose, sit: 1 - e, fk: air, headZ: Math.sin(p * 6) * 0.1 * e });
       }
       const blink = ((t + idle + a.side + 3) % 2.9) < 0.12 ? 0.1 : 1;
       u.eyes.forEach(eye => { eye.scale.y = blink; });

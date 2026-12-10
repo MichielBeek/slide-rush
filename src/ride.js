@@ -5,7 +5,7 @@ import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
 import { buildDistanceSign, buildGift, buildHeart } from './props.js';
 import { createIntro } from './intro.js';
-import { applyPose, SIT_ARMS } from './pose.js';
+import { applyPose, lerp, SIT_ARMS } from './pose.js';
 import { buildArch } from './arches.js';
 import { worldById, makeMover } from './worlds.js';
 import { sledById } from './sleds.js';
@@ -1407,20 +1407,29 @@ export function createRide({
       if (r.acting) { /* busy with the show: intro.js moves them */ } else if (!pl.crashed) {
         const steer = pl.vx / c.steerMax;
         const myLean = r.front ? pl.lean : steer;
-        u.head.rotation.y = -steer * 0.35;
-        u.body.rotation.z = myLean * (r.front ? 0.3 : 0.18);
-        const armX = pl.airborne ? -2.6 : -0.95;
-        u.armL.rotation.x += (armX - u.armL.rotation.x) * Math.min(1, dt * 8);
-        u.armR.rotation.x += (armX - u.armR.rotation.x) * Math.min(1, dt * 8);
+        r.up = (r.up ?? 0) + ((pl.airborne ? 1 : 0) - (r.up ?? 0)) * Math.min(1, dt * 8); // arms up in the air
+        const up = r.up, loose = Math.sin(time * 9 + i * 2) * 0.3 * up, reach = lerp(SIT_ARMS.armLx, -2.5, up);
+        applyPose(r.model, {
+          sit: 1, spread: r.spread || 0, headY: -steer * 0.35, roll: myLean * (r.front ? 0.3 : 0.18),
+          armLx: reach, armRx: reach,
+          // in a turn one elbow pulls and the other one stretches
+          armLz: SIT_ARMS.armLz - Math.max(0, steer) * 0.2 - up * 0.25, armRz: SIT_ARMS.armRz + Math.max(0, -steer) * 0.2 + up * 0.25,
+          elbowL: lerp(SIT_ARMS.elbowL + steer * 0.4, 0.45 + loose, up), elbowR: lerp(SIT_ARMS.elbowR - steer * 0.4, 0.45 - loose, up),
+        });
       } else {
-        // Tumble off the sled
+        // Tumble off the sled, with loose arms and legs
         const t = Math.min(1, Math.max(0, pl.crashTime - i * 0.08) / 0.7);
         const pit = !!pl.pit; // in a crack: a small hop and then down, not over the far edge
         r.model.position.y = pl.sled.userData.deckTop + Math.sin(t * Math.PI) * (pit ? 0.6 : 0.9) - (pit ? t * 0.3 : 0);
         r.model.position.z = r.seatZ - t * (pit ? 0.5 : 2.2);
         r.model.rotation.x = -t * Math.PI * 1.6;
-        u.armL.rotation.x = -2.8; u.armR.rotation.x = -2.8;
-        u.legL.rotation.x = -1.2; u.legR.rotation.x = -1.9;
+        const flap = Math.sin(pl.crashTime * 17 + i * 2) * (1 - t * 0.8), u2 = r.model.userData;
+        applyPose(r.model, {
+          fk: 1, down: 1 - u2.legRadius / u2.hipY,
+          legLx: -1.2 + flap * 0.35, legRx: -1.7 - flap * 0.35, kneeL: 1.0 + flap * 0.8, kneeR: 1.1 - flap * 0.8,
+          armLx: -2.6 + flap * 0.4, armRx: -2.6 - flap * 0.4, armLz: -0.5, armRz: 0.5, elbowL: 0.8 - flap * 0.7, elbowR: 0.8 + flap * 0.7,
+          open: 1.4, wide: 0.7, round: 0.9,
+        });
       }
       const blink = ((time + i * 1.3) % 3.7) < 0.12 ? 0.1 : 1;
       u.eyes.forEach(e => { e.scale.y = blink; });
