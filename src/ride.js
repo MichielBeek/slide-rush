@@ -3,17 +3,21 @@
 import * as THREE from 'three';
 import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
-import { buildClouds, buildDistanceSign, buildMilestoneArch, buildGift } from './props.js';
-import { worldById, skyTexture } from './worlds.js';
+import { buildClouds, buildDistanceSign, buildGift, buildHeart } from './props.js';
+import { createIntro } from './intro.js';
+import { buildArch } from './arches.js';
+import { worldById, skyTexture, makeMover } from './worlds.js';
 import { sledById } from './sleds.js';
 import { buildCrack, buildWarningFlag } from './cracks.js';
 import { enhanceSurface, surfaceTime } from './surface.js';
 import { detailKit } from './details.js';
+import { buildValley } from './valley.js';
 
 // ---------------------------------------------------------------------
 //  Tuning: change these numbers to make the game easier or harder
 // ---------------------------------------------------------------------
-const SLOPE = -0.2;          // how steep the mountain is (radians)
+const SLOPE = -0.42;         // how steep the mountain is (radians): -0.42 is a 45% slope
+const VALLEY_DEPTH = 120;    // how far below you the valley in the distance lies
 const HALF_WIDTH = 6.5;      // half the width of the track (meters)
 const GRAVITY = 17;
 const START_CLEAR = 45;      // meters at the start without obstacles
@@ -57,9 +61,14 @@ const KEYS = {
   solo: { left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], fast: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], jump: ['Space', 'Numpad0', 'ControlRight'] },
   p1: { left: ['KeyA'], right: ['KeyD'], fast: ['KeyW'], brake: ['KeyS'], jump: ['Space'] },
   p2: { left: ['ArrowLeft'], right: ['ArrowRight'], fast: ['ArrowUp'], brake: ['ArrowDown'], jump: ['Numpad0', 'ControlRight'] },
-  // Together: Player 1 steers and sets the speed, Player 2 leans (helps steering) and jumps
-  together: { left: ['KeyA'], right: ['KeyD'], fast: ['KeyW'], brake: ['KeyS'], jump: ['Numpad0', 'ControlRight'], leanLeft: ['ArrowLeft'], leanRight: ['ArrowRight'] },
 };
+// Together: the one in front sets the speed and leans (which steers a little);
+// the one in the back does the real steering. Both can jump.
+const togetherKeys = front => {
+  const f = front === 'dad' ? KEYS.p1 : KEYS.p2, b = front === 'dad' ? KEYS.p2 : KEYS.p1;
+  return { left: b.left, right: b.right, fast: f.fast, brake: f.brake, jump: [...f.jump, ...b.jump], leanLeft: f.left, leanRight: f.right };
+};
+const LEAN_STEER = 0.175; // how much leaning steers, compared to real steering
 const ALL_GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Numpad0', 'ControlRight'];
 
 // The track winds left and right. It gets curvier the further you go.
@@ -71,6 +80,36 @@ export function trackCenter(z) {
 
 // Height of the snow: small rolling hills on the track, banks and bigger hills beside it.
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// ---------- bumps, drops and crests in the track itself ----------
+// Every 76 m of track has 44 m of something bumpy and then 32 m of calmer track
+// (that is where the cracks go, so you always get a fair run-up).
+const PERIOD = 76, BUMPY = 44, FIRST = 62;
+const FEATURES = ['rollers', 'drop', 'moguls', 'crest', 'halfpipe', 'steps', 'twist'];
+let terrainSeed = 0;                              // different every ride
+const hash = k => { const v = Math.sin(k * 127.1 + terrainSeed * 3.7) * 43758.5453; return v - Math.floor(v); };
+function trackFeature(d, v, u) {                  // v = meters right of the middle, u = |v|
+  if (d < FIRST) return 0;
+  const k = Math.floor((d - FIRST) / PERIOD), t = d - FIRST - k * PERIOD;
+  if (t > BUMPY) return 0;
+  const kind = FEATURES[Math.floor(hash(k) * FEATURES.length)];
+  const grow = 0.75 + 0.25 * Math.min(1, d / 600);
+  const env = smooth(0, 8, t) * smooth(BUMPY, BUMPY - 8, t); // fades in and out
+  const side = hash(k + 0.5) < 0.5 ? -1 : 1;
+  let h = 0;
+  switch (kind) {
+    case 'rollers': h = env * 1.15 * (0.5 - 0.5 * Math.cos(t / 11 * Math.PI * 2)); break;             // a row of waves
+    case 'drop': h = 2.8 * smooth(2, 28, t) * smooth(38, 29.5, t); break;                             // up to an edge, and down you go
+    case 'crest': h = 3.3 * Math.sin(Math.PI * t / BUMPY) ** 2; break;                                // one big hilltop
+    case 'moguls': h = env * 0.9 * (0.5 + 0.5 * Math.sin(t * 0.8) * Math.sin(v * 1.05 + t * 0.12)); break; // lots of little hills
+    case 'halfpipe': h = env * 1.9 * Math.min(1.3, (u / HALF_WIDTH) ** 2) - env * 0.3; break;         // a gully with high sides
+    case 'steps': h = 1.15 * (smooth(3, 13, t) * smooth(18, 14, t) + smooth(18, 28, t) * smooth(33, 29, t) + smooth(33, 39, t) * smooth(BUMPY, 40, t)); break; // jump, jump, jump
+    case 'twist': h = env * side * v * 0.17 * Math.sin(t / BUMPY * Math.PI * 2); break;               // tilts left, then right
+  }
+  return h * grow * (1 - 0.75 * smooth(HALF_WIDTH + 1, HALF_WIDTH + 9, u));
+}
+/** Meters into the calm stretch at distance d (below 0: still in the bumpy part) */
+const calmAt = d => ((((d - FIRST) % PERIOD) + PERIOD) % PERIOD) - BUMPY;
+
 let TERRAIN = { hill: 1.25, bump: 0.42, hump: 1.1, bank: 1 }; // set by each world
 export function groundHeight(x, z) {
   const d = Math.max(0, -z);
@@ -79,9 +118,12 @@ export function groundHeight(x, z) {
   let h = T.hill * Math.sin(d / 11 + Math.sin(x * 0.07)) * Math.sin(d / 27 + 0.6)  // rolling hills
         + T.bump * Math.sin(d / 5.7 + x * 0.15)                                    // small bumps
         + T.hump * Math.sin(d / 47 + 0.4) * Math.sin(x / 13 + d / 90);             // big, slow humps
-  h *= smooth(15, 70, d); // the start area is flat
+  h = h * 1.25 * smooth(15, 70, d); // the start area is flat
+  h += trackFeature(d, x - trackCenter(z), u);
   const bank = smooth(HALF_WIDTH - 0.5, HALF_WIDTH + 10, u);
-  h += bank * T.bank * (2.4 + 1.8 * Math.sin(x / 9 + d / 14) + 1.2 * Math.sin(d / 33 - x / 21));
+  h += bank * T.bank * (1.7 + 1.5 * Math.sin(x / 9 + d / 14) + 1.1 * Math.sin(d / 33 - x / 21));
+  // You ride down a ridge: beyond the banks the mountain falls away on both sides
+  h -= 34 * smooth(15, 85, u);
   return h;
 }
 
@@ -160,21 +202,23 @@ function sit(rider, spread = 0) {
  * @param {object} opts
  * @param {'solo'|'duo'|'together'} opts.mode
  * @param {'dad'|'emmy'} opts.riderId                 the rider in solo mode
+ * @param {'dad'|'emmy'} opts.front                   who sits in front in Together mode
  * @param {(result) => void} opts.onGameOver           called once the last crash animation is done
  * @param {(n:number|string|null) => void} opts.onCountdown  shows 3, 2, 1, "Go!" or hides it (null)
  */
 export function createRide({
-  mode = 'solo', riderId = 'dad', worldId = 'snow', sleds = {}, names = {}, colors = {},
-  onGameOver, onCountdown, onEvent,
+  mode = 'solo', riderId = 'dad', worldId = 'snow', sleds = {}, names = {}, colors = {}, front = 'emmy',
+  onGameOver, onCountdown, onEvent, onIntro, introAct,
 }) {
   const W = worldById(worldId);
   TERRAIN = W.terrain;
+  terrainSeed = Math.random() * 100;
   const G = GRAVITY * (W.gravity ?? 1); // the Moon has low gravity
   const scene = new THREE.Scene();
   scene.background = skyTexture(W);
-  scene.fog = new THREE.Fog(W.fog, 35, 120);
+  scene.fog = new THREE.Fog(W.fog, 55, 175);
 
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 600);
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1000);
 
   // Light
   scene.add(new THREE.HemisphereLight(W.hemi[0], W.hemi[1], 1.3));
@@ -189,7 +233,14 @@ export function createRide({
   scene.add(sun, sun.target);
 
   const mountains = W.horizon();
+  mountains.scale.set(1.9, 0.95, 1.9); // far away, on the other side of the valley
+  const sky = new THREE.Group(); // the sun and the Earth: scaled evenly, so they stay round
+  sky.scale.setScalar(1.9);
+  for (const o of [...mountains.children]) if (o.isMesh && o.position.y > 80) { o.position.y *= 0.75; sky.add(o); }
+  scene.add(sky);
   scene.add(mountains);
+  const valley = buildValley(W);
+  scene.add(valley);
   const clouds = buildClouds(W.clouds, W.cloudColor);
   scene.add(clouds);
 
@@ -213,7 +264,7 @@ export function createRide({
   world.add(ground);
   let groundKey = '';
   function updateGround(cx, cz) {
-    const gx = Math.round(cx / 10) * 10, gz = Math.round(cz / 10) * 10;
+    const gx = Math.round(cx / 10) * 10, gz = Math.round(cz / 10) * 10 - 65; // mostly in front of the riders
     const key = gx + ',' + gz;
     if (key === groundKey) return;
     groundKey = key;
@@ -222,7 +273,9 @@ export function createRide({
     for (let i = 0; i < pos.count; i++) {
       // plane is rotated: its local y points along -z of the world
       const h = groundHeight(gx + pos.getX(i), gz - pos.getY(i));
-      pos.setZ(i, h - 0.03);
+      // (a bit lower right under the track, so it never pokes through it)
+      const px = gx + pos.getX(i), pz = gz - pos.getY(i);
+      pos.setZ(i, h - 0.03 - 0.4 * smooth(HALF_WIDTH + 0.2, HALF_WIDTH - 2, Math.abs(px - trackCenter(pz))));
       tmpColor.lerpColors(lowSnow, highSnow, Math.min(1, Math.max(0, (h + 1.2) / 5)));
       groundGeo.attributes.color.setXYZ(i, tmpColor.r, tmpColor.g, tmpColor.b);
     }
@@ -233,7 +286,7 @@ export function createRide({
   }
 
   // ---------- groomed piste: a ribbon that follows the winding, bumpy track ----------
-  const SEG = 150, STEP = 2, ACROSS = 10;
+  const SEG = 205, STEP = 1, ACROSS = 13;
   const pistePos = new Float32Array((SEG + 1) * ACROSS * 3);
   const pisteUv = new Float32Array((SEG + 1) * ACROSS * 2);
   const pisteIdx = [];
@@ -246,14 +299,21 @@ export function createRide({
   const pisteGeo = new THREE.BufferGeometry();
   pisteGeo.setAttribute('position', new THREE.BufferAttribute(pistePos, 3));
   pisteGeo.setAttribute('uv', new THREE.BufferAttribute(pisteUv, 2));
+  const pisteCol = new Float32Array((SEG + 1) * ACROSS * 3).fill(1); // light and shade on the bumps
+  pisteGeo.setAttribute('color', new THREE.BufferAttribute(pisteCol, 3));
   pisteGeo.setIndex(pisteIdx);
-  const piste = new THREE.Mesh(pisteGeo, enhanceSurface(toon(W.piste.color, { outline: false, map: W.piste.texture() }).clone(), W.id, { track: true }));
+  const pisteMat = toon(W.piste.color, { outline: false, map: W.piste.texture() }).clone();
+  pisteMat.vertexColors = true;
+  // hollows take on a deeper shade of the ground's own color
+  const shadeTint = new THREE.Color(W.ground.low);
+  shadeTint.multiplyScalar(0.62 / Math.max(shadeTint.r, shadeTint.g, shadeTint.b));
+  const piste = new THREE.Mesh(pisteGeo, enhanceSurface(pisteMat, W.id, { track: true }));
   piste.receiveShadow = true;
   piste.frustumCulled = false;
   world.add(piste);
 
   function updatePiste(frontZ, backZ) {
-    const start = Math.ceil((backZ + 30) / STEP) * STEP;
+    const start = Math.ceil((backZ + 16) / STEP) * STEP;
     const w = HALF_WIDTH + 0.6;
     for (let i = 0; i <= SEG; i++) {
       const z = start - i * STEP;
@@ -269,6 +329,16 @@ export function createRide({
         pisteUv[k * 2 + 1] = -z / 6;
       }
     }
+    // slopes facing you catch the light, slopes facing away (and hollows) fall in the shade
+    const at = (i, j) => pistePos[(Math.min(SEG, Math.max(0, i)) * ACROSS + Math.min(ACROSS - 1, Math.max(0, j))) * 3 + 1];
+    for (let i = 0; i <= SEG; i++) for (let j = 0; j < ACROSS; j++) {
+      const along = (at(i + 1, j) - at(i - 1, j)) / 2, over = (at(i, j + 1) - at(i, j - 1)) / 2.4;
+      const dip = (at(i + 3, j) + at(i - 3, j)) / 2 - at(i, j);
+      const k = Math.min(1, Math.max(0, 0.12 - along * 1.5 - over * 0.8 + dip * 0.5));
+      const q = (i * ACROSS + j) * 3;
+      pisteCol[q] = 1 + (shadeTint.r - 1) * k; pisteCol[q + 1] = 1 + (shadeTint.g - 1) * k; pisteCol[q + 2] = 1 + (shadeTint.b - 1) * k;
+    }
+    pisteGeo.attributes.color.needsUpdate = true;
     pisteGeo.attributes.position.needsUpdate = true;
     pisteGeo.attributes.uv.needsUpdate = true;
     pisteGeo.computeVertexNormals();
@@ -282,7 +352,11 @@ export function createRide({
   let nextDecorZ = 20;
   const fenceRun = { '-1': 0, '1': 0 }; // how many fence pieces are still to come on each side
   const details = detailKit(W.id);       // pebbles, twigs, gumdrops... beside the track
-  function addDecor(obj, x, z, sink = 0) {
+  // Things stand straight up, like real trees on a real mountain: you see them leaning
+  // against the slope, which shows how steep it is. (stand: 1 = upright, 0 = flat on the slope)
+  function addDecor(obj, x, z, sink = 0, stand = 1) {
+    obj.userData.frozen = false; // (copies inherit this note from their original)
+    obj.rotation.x = -SLOPE * stand;
     obj.position.set(x, groundHeight(x, z) - sink, z);
     world.add(obj);
     decor.push(obj);
@@ -293,7 +367,9 @@ export function createRide({
     const yaw = trackYaw(z);
     for (const s of [-1, 1]) {
       // trees: one or two rows, all kinds mixed
-      const rows = Math.random() < 0.6 ? 2 : 1;
+      // (now and then an open stretch, where you look out over the valley)
+      const open = Math.sin(z / 23 + s * 1.7) + Math.sin(z / 9.7) * 0.4 > 0.35;
+      const rows = open ? (Math.random() < 0.15 ? 1 : 0) : Math.random() < 0.6 ? 2 : 1;
       for (let r = 0; r < rows; r++) {
         const off = HALF_WIDTH + 2.4 + r * rand(3, 9) + rand(0, 1.5);
         const t = addDecor(W.tree(), cx + s * off, z + rand(0, 2));
@@ -304,16 +380,16 @@ export function createRide({
       if (fenceRun[s] === 0 && Math.random() < 0.035) fenceRun[s] = 3 + Math.floor(Math.random() * 4);
       if (fenceRun[s] > 0) {
         fenceRun[s]--;
-        const f = addDecor(W.sideFence(), cx + s * (HALF_WIDTH + 1.3), z, 0.05);
+        const f = addDecor(W.sideFence(), cx + s * (HALF_WIDTH + 1.3), z, 0.05, 0);
         f.rotation.y = Math.PI / 2 + yaw;
       } else if (Math.random() < 0.3) {
         // soft snow mounds
-        const m = addDecor(W.mound(), cx + s * (HALF_WIDTH + rand(1.6, 4)), z + rand(0, 3));
+        const m = addDecor(W.mound(), cx + s * (HALF_WIDTH + rand(1.6, 4)), z + rand(0, 3), 0, 0);
         m.scale.set(rand(0.7, 1.4), rand(0.6, 1.3), rand(0.7, 1.4));
       }
       // now and then a cosy cabin a bit further away, facing the track
       if (Math.random() < 0.022) {
-        const c = addDecor(W.house(), cx + s * (HALF_WIDTH + rand(12, 17)), z, 0.35);
+        const c = addDecor(W.house(), cx + s * (HALF_WIDTH + rand(12, 17)), z, 1.0, 0.8);
         c.rotation.y = -s * Math.PI / 2 + rand(-0.3, 0.3);
       }
       // and a penguin watching you go by
@@ -324,7 +400,7 @@ export function createRide({
     }
     // little details on the banks (never on the track itself, so they can't be mistaken for obstacles)
     for (const s of [-1, 1]) {
-      if (Math.random() < 0.75) addDecor(details.make(), cx + s * (HALF_WIDTH + rand(1.4, 7)), z + rand(0, 3), 0.02);
+      if (Math.random() < 0.75) addDecor(details.make(), cx + s * (HALF_WIDTH + rand(1.4, 7)), z + rand(0, 3), 0.02, 0);
     }
     if (Math.round(z) % 12 === 0 || Math.random() < 0.15) {
       for (const s of [-1, 1]) addDecor(W.marker(), cx + s * (HALF_WIDTH + 0.5), z);
@@ -336,7 +412,7 @@ export function createRide({
   function spawnSign(m) {
     const z = -m, cx = trackCenter(z), yaw = trackYaw(z);
     if (isMilestone(m)) {
-      const arch = buildMilestoneArch(m, HALF_WIDTH * 2 + 1.6);
+      const arch = buildArch(W.id, m, HALF_WIDTH * 2 + 2.6);
       arch.userData.own = true;
       arch.rotation.y = yaw;
       addDecor(arch, cx, z, 0.1);
@@ -359,7 +435,7 @@ export function createRide({
       ['tree', 0.2], ['statue', 0.2], ['rock', 0.18],
       ['kicker', d > 40 ? 0.07 : 0], ['ramp', 0.08],
       ['patch', d > 100 ? 0.1 : 0], ['crates', d > 120 ? 0.1 : 0], ['log', d > 150 ? 0.1 : 0],
-      ['mover', d > 200 ? 0.08 : 0], ['big', d > 300 ? 0.06 : 0], ['fence', d > 400 ? 0.08 : 0],
+      ['mover', d > 300 ? 0.3 : d > 70 ? 0.22 : 0], ['big', d > 300 ? 0.06 : 0], ['fence', d > 400 ? 0.08 : 0],
     ];
     const total = weights.reduce((a, [, w]) => a + w, 0);
     let r = Math.random() * total;
@@ -376,7 +452,14 @@ export function createRide({
         o.mesh.rotation.y = rand(-0.3, 0.3);
         return o;
       }
-      case 'mover': return { ...O.mover(), mover: true, amp: rand(1.2, 2.2), freq: rand(0.7, 1.3), phase: Math.random() * 6 };
+      case 'mover': {
+        const o = { ...makeMover(W), mover: true, phase: Math.random() * 6 };
+        const r = Math.random();
+        if (r < 0.4) Object.assign(o, { amp: rand(1.2, 2.2), freq: rand(0.8, 1.4) });                      // side to side
+        else if (r < 0.75) Object.assign(o, { amp: rand(2.8, 4), freq: rand(0.6, 1) });                    // far from side to side
+        else Object.assign(o, { amp: rand(1.4, 2), freq: rand(1, 1.5), ampZ: rand(1.5, 2.5) });            // in circles
+        return o;
+      }
       case 'kicker': return { ...O.kicker(), launch: speed => 4.5 + speed * 0.05 };
       case 'ramp': return { ...O.ramp(), launch: speed => 7 + speed * 0.08 };
       case 'patch': { const o = O.patch(x, z, groundHeight); o.mesh.userData.own = true; return { ...o, patch: true }; }
@@ -384,6 +467,7 @@ export function createRide({
       default: return O[type]();
     }
   }
+  const STAND = { tree: 1, statue: 0.7, big: 0.35, mover: 0.7 }; // how upright things stand on the slope
   const halfSize = o => (o.hw ?? o.r) + (o.amp || 0);
 
   // Difficulty grows very slowly: rows come closer together, and later
@@ -395,11 +479,19 @@ export function createRide({
     const r = Math.random();
     return r < p3 ? 3 : r < p3 + p2 ? 2 : 1;
   }
+  // How high things really are, so you can land on top of them (trees stay too tall for that)
+  const box = new THREE.Box3();
+  function setHeight(o, type) {
+    if (type === 'tree' || o.patch || o.launch || !(o.h > 90)) return;
+    o.h = Math.min(2.4, box.setFromObject(o.mesh).max.y * 0.85);
+  }
   function spawnRow(z) {
     const d = -z;
     // keep the milestone arches clear
     if (Math.abs(d - previousMilestone(d + 6)) < 6) return;
     const cx = trackCenter(z);
+    // sometimes something runs or rolls right across the track as you get close
+    if (d > 130 && Math.random() < 0.14) { spawnCrosser(z); return; }
     const count = rowCount(d);
     const used = [];
     let hasWide = false;
@@ -419,11 +511,29 @@ export function createRide({
       used.push({ x, half: h });
       const oz = z + (Math.random() - 0.5) * 2;
       if (type === 'patch') o = makeObstacle(type, d, x, oz);
-      Object.assign(o, { type, x, z: oz, x0: x });
+      setHeight(o, type);
+      Object.assign(o, { type, x, z: oz, x0: x, z0: oz });
       o.mesh.position.set(x, groundHeight(x, oz), oz);
+      const pitch = Math.atan((groundHeight(x, oz + 0.7) - groundHeight(x, oz - 0.7)) / -1.4);
+      if (!STAND[type] && type !== 'patch') o.mesh.rotation.x = pitch; // lies flat on the bumps
+      if (STAND[type]) { o.mesh.rotation.x = -SLOPE * STAND[type]; o.mesh.position.y -= STAND[type] * 0.12; }
       world.add(o.mesh);
       obstacles.push(o);
     }
+  }
+
+  // Waits on the bank, then crosses the whole track
+  const BANK = HALF_WIDTH + 1.5;
+  function spawnCrosser(z) {
+    const o = { ...makeMover(W), mover: true, crosser: true, type: 'mover', phase: Math.random() * 6, lead: rand(1.5, 2.8) };
+    setHeight(o, 'mover');
+    o.side = Math.random() < 0.5 ? -1 : 1;
+    o.off = -o.side * BANK;
+    o.x = o.x0 = trackCenter(z) + o.off; o.z = o.z0 = z;
+    o.mesh.rotation.x = -SLOPE * STAND.mover;
+    o.mesh.position.set(o.x, groundHeight(o.x, z), z);
+    world.add(o.mesh);
+    obstacles.push(o);
   }
 
   // ---------- cracks to jump over ----------
@@ -548,11 +658,35 @@ export function createRide({
       gifts.push(g);
     }
   }
+  // Hearts: an extra life in Duo, now and then
+  let nextHeartD = rand(65, 110);
+  function spawnHeart(d) {
+    const z = -d;
+    if (cracks.some(c => z < c.near + 5 && z > c.far - 5)) return false;
+    for (let tries = 0; tries < 12; tries++) {
+      const x = trackCenter(z) + rand(-1, 1) * (HALF_WIDTH - 1.4);
+      if (obstacles.some(o => Math.abs(o.z - z) < 5 && (o.crosser || Math.abs(o.x - x) < halfSize(o) + 1.4))) continue;
+      if (gifts.some(g => Math.hypot(g.position.x - x, g.position.z - z) < 1.6)) continue;
+      const h = buildHeart();
+      h.position.set(x, groundHeight(x, z) + 0.75, z);
+      h.userData.phase = Math.random() * 6;
+      world.add(h);
+      gifts.push(h); // floats, sparkles and gets picked up just like a gift
+      return true;
+    }
+    return false;
+  }
   function collectGift(i, pl) {
     const g = gifts[i];
     gifts.splice(i, 1);
     g.userData.pop = 0;
     popping.push(g);
+    if (g.userData.kind === 'heart') {
+      if (lives <= 0) return; // too late!
+      lives++;
+      onEvent?.('heart', { by: pl.id, lives });
+      return;
+    }
     giftCount++;
     onEvent?.('gift', { count: giftCount, by: pl.id });
   }
@@ -634,7 +768,7 @@ export function createRide({
     for (let i = 0; i < n; i++) {
       const k = sprayNext; sprayNext = (sprayNext + 1) % SPRAY;
       const side = Math.random() < 0.5 ? -1 : 1;
-      sprayPos.set([pl.x + side * pl.cfg.sled.width * 0.45, pl.alt + 0.08, pl.z + pl.cfg.sled.length * 0.45], k * 3);
+      sprayPos.set([pl.x + side * pl.cfg.sled.width * 0.45, pl.alt + 0.08, pl.z + pl.length * 0.45], k * 3);
       sprayVel.set([side * (0.5 + Math.random()) * strength - pl.vx * 0.3, 1 + Math.random() * 2 * strength, 1 + Math.random() * 2], k * 3);
       sprayLife[k] = 0.4 + Math.random() * 0.4;
     }
@@ -709,6 +843,7 @@ export function createRide({
     world.add(sledGroup);
     const pl = {
       id, cfg, controls, sledGroup, sled, riders, sledDef,
+      length: sled.userData.length ?? cfg.sled.length,
       // the sled changes speed (also per surface), steering and jumping
       mods: { speed: sledDef.speed * (sledDef.surface[W.surface] ?? 1), steer: sledDef.steer, jump: sledDef.jump },
       ability: sledDef.ability, shield: sledDef.ability === 'shield',
@@ -720,11 +855,12 @@ export function createRide({
     return pl;
   }
   function resetRiders(pl) {
-    for (const r of pl.riders) {
-      sit(r.model, r.spread || 0);
-      r.model.rotation.set(0, Math.PI, 0); // face downhill
-      r.model.position.set(0, pl.sled.userData.deckTop, r.seatZ);
-    }
+    for (const r of pl.riders) seatRider(pl, r);
+  }
+  function seatRider(pl, r) {
+    sit(r.model, r.spread || 0);
+    r.model.rotation.set(0, Math.PI, 0); // face downhill
+    r.model.position.set(0, pl.sled.userData.deckTop, r.seatZ);
   }
 
   const players = [];
@@ -733,14 +869,29 @@ export function createRide({
     players.push(makePlayer('dad', RIDERS.dad, KEYS.p1, [{ who: 'dad', create: createDad, seatZ: RIDERS.dad.seatZ }], c0 - 1.8));
     players.push(makePlayer('emmy', RIDERS.emmy, KEYS.p2, [{ who: 'emmy', create: createEmmy, seatZ: RIDERS.emmy.seatZ }], c0 + 1.8));
   } else if (mode === 'together') {
-    players.push(makePlayer('together', RIDERS.together, KEYS.together, [
-      { who: 'dad', create: createDad, seatZ: 0.62, spread: 0.3 },  // Dad in the back
-      { who: 'emmy', create: createEmmy, seatZ: -0.32 },              // Emmy in the front
+    players.push(makePlayer('together', RIDERS.together, togetherKeys(front), front === 'dad' ? [
+      { who: 'emmy', create: createEmmy, seatZ: 0.8, spread: 0.45 },                // Emmy in the back
+      { who: 'dad', create: createDad, seatZ: 0.12, front: true },                  // Dad in the front
+    ] : [
+      { who: 'dad', create: createDad, seatZ: 0.62, spread: 0.3 },                  // Dad in the back
+      { who: 'emmy', create: createEmmy, seatZ: -0.32, front: true },               // Emmy in the front
     ], c0));
   } else {
     const cfg = RIDERS[riderId];
     players.push(makePlayer(riderId, cfg, KEYS.solo, [{ who: riderId, create: cfg.create, seatZ: cfg.seatZ }], c0));
   }
+  // The show before the ride starts
+  let introOn = true;
+  const intro = createIntro({
+    world, slope: SLOPE, ground: groundHeight, players, centerX: c0, act: introAct,
+    guests: mode === 'solo' ? [riderId === 'dad' ? { who: 'emmy', model: createEmmy() } : { who: 'dad', model: createDad() }] : [],
+    seat: seatRider,
+    onSound: (name, data) => onEvent?.('introSound', { name, data }),
+  });
+  function skipIntro() { intro.skip(); if (introOn) { introOn = false; camera.fov = 60; placeCamera(0, true); onIntro?.(false); } }
+  function onSkipClick(e) { if (introOn && intro.time > 0.3 && !e.target.closest?.('button')) skipIntro(); }
+  window.addEventListener('pointerdown', onSkipClick);
+
   let lives = mode === 'duo' ? DUO_LIVES : 1;
   const maxLives = lives;
 
@@ -749,6 +900,10 @@ export function createRide({
   function onKeyDown(e) {
     if (e.target instanceof HTMLInputElement) return;
     if (ALL_GAME_KEYS.includes(e.code)) e.preventDefault();
+    if (introOn) { // any key skips the show (but P pauses and Esc goes to the menu)
+      if (!e.repeat && intro.time > 0.3 && e.code !== 'KeyP' && e.code !== 'Escape') skipIntro();
+      return;
+    }
     if (!keys.has(e.code)) {
       for (const pl of players) if (pl.controls.jump.includes(e.code)) pl.jumpQueued = 0.16; // still counts if pressed just before landing
     }
@@ -769,7 +924,7 @@ export function createRide({
   let time = 0;
   let shake = 0;
   let topSpeed = 0;
-  let jumps = 0;
+  let jumps = 0, bounces = 0;
   let warnedOnce = false;
 
   function crash(pl, pit = null) {
@@ -793,6 +948,21 @@ export function createRide({
     onEvent?.('crash', { by: pl.id, livesLeft: lives });
   }
 
+  // Boing! Off the top of an obstacle (press jump at that moment to go even higher)
+  function bounce(pl, o) {
+    const extra = pl.jumpQueued > 0 ? 1.8 : 0;
+    pl.alt = Math.max(pl.alt, groundHeight(pl.x, pl.z) + o.h);
+    pl.vy = (Math.min(7.2, 4.9 + Math.abs(Math.min(0, pl.vy)) * 0.3) + extra) * Math.sqrt(W.gravity ?? 1);
+    pl.airborne = true;
+    pl.jumpQueued = 0;
+    pl.bouncedOn = o; pl.bounceTime = 0.35; // it can't hurt you while you bounce away
+    pl.squash = 0.25;
+    o.squish = 0.35;                        // the object dents for a moment
+    bounces++;
+    emitSpray(pl, 24, 1.6);
+    onEvent?.('bounce', { by: pl.id });
+  }
+
   // Duo: a crashed rider comes back next to the other one
   function respawn(pl) {
     const other = players.find(o => o !== pl && !o.crashed);
@@ -812,21 +982,33 @@ export function createRide({
 
   // Fill the world in front of the riders and clean up behind them
   function populate(frontZ, backZ) {
-    while (nextDecorZ > frontZ - 140) { spawnDecor(nextDecorZ); nextDecorZ -= 3.5; }
+    while (nextDecorZ > frontZ - 155) { spawnDecor(nextDecorZ); nextDecorZ -= 3.5; }
     const d = -frontZ;
     while (nextObstacleZ > frontZ - 130) {
       const od = -nextObstacleZ;
       if (od >= nextCrackD && Math.abs(od + 14 - nextMilestone(od)) > 14) {
-        const len = spawnCracks(nextObstacleZ - 12);            // a clear run-up...
-        nextObstacleZ -= 12 + len + 14;                          // ...and room to land
-        nextCrackD = -nextObstacleZ + rand(60, 130) * Math.max(0.55, 1 - od / 4000);
-        continue;
+        // only in a calm stretch of track: wait for it, then go to its start (after a clear run-up)
+        const calm = calmAt(od + 12), skip = calm < 1 ? 1 - calm : 0;
+        if (calm < 12 && skip < 22 && Math.abs(od + skip + 14 - nextMilestone(od + skip)) > 14) {
+          const start = nextObstacleZ - skip - 12;
+          const len = spawnCracks(start);
+          nextObstacleZ = start - len - 14;                      // ...and room to land
+          nextCrackD = -nextObstacleZ + rand(35, 100) * Math.max(0.5, 1 - od / 4000);
+          continue;
+        }
       }
       spawnRow(nextObstacleZ);
       nextObstacleZ -= rowGap(Math.max(d, -nextObstacleZ));
     }
-    while (-nextSignM > frontZ - 140) { spawnSign(nextSignM); nextSignM += 50; }
+    while (-nextSignM > frontZ - 170) { spawnSign(nextSignM); nextSignM += 50; }
     while (nextGiftZ > frontZ - 120) { spawnGiftLine(nextGiftZ); nextGiftZ -= rand(24, 42); }
+    while (mode === 'duo' && nextHeartD < d + 115) nextHeartD += spawnHeart(nextHeartD) ? rand(110, 180) : 6;
+    // Scenery never moves: work out its place once, instead of every frame (saves a lot of time)
+    for (let i = decor.length - 1; i >= 0 && !decor[i].userData.frozen; i--) {
+      decor[i].userData.frozen = true;
+      decor[i].updateMatrixWorld(true);
+      decor[i].traverse(o => { o.matrixAutoUpdate = false; });
+    }
     for (let i = gifts.length - 1; i >= 0; i--) {
       if (gifts[i].position.z > backZ + 15) { world.remove(gifts[i]); gifts.splice(i, 1); }
     }
@@ -873,11 +1055,11 @@ export function createRide({
     // steering gets a little sharper as the game gets faster, so it stays fair
     const steerMax = c.steerMax * m.steer * (1 + Math.min(0.3, d / 5000));
 
-    // Steering (in Together mode Player 2's lean helps a little)
+    // Steering (in Together mode the lean of the one in front helps a little)
     let dir = (held(k.right) ? 1 : 0) - (held(k.left) ? 1 : 0);
     pl.lean = k.leanLeft ? (held(k.leanRight) ? 1 : 0) - (held(k.leanLeft) ? 1 : 0) : 0;
-    dir = THREE.MathUtils.clamp(dir + pl.lean * 0.35, -1.25, 1.25);
-    const accel = c.steerAccel * m.steer * (onIce ? slip : 1) * (pl.airborne ? 0.4 : 1);
+    dir = THREE.MathUtils.clamp(dir + pl.lean * LEAN_STEER, -1.25, 1.25);
+    const accel = c.steerAccel * m.steer * (onIce ? slip : 1) * (pl.airborne ? 0.55 : 1);
     const dv = dir * steerMax - pl.vx;
     pl.vx += THREE.MathUtils.clamp(dv, -accel * dt, accel * dt);
     pl.x += pl.vx * dt;
@@ -891,8 +1073,8 @@ export function createRide({
       // Over a sharp hilltop the snow drops away faster than gravity: you fly a bit!
       if (pl.speed > 12 && (gvy - pl.groundVy) / Math.max(dt, 0.001) < -G * 1.1) {
         pl.airborne = true;
-        pl.vy = pl.groundVy;
-        pl.hop = 0.2; // a natural hop: you can still jump for a moment
+        pl.vy = Math.min(pl.groundVy, 4.5); // (never absurdly high)
+        pl.hop = 0.35; // a natural hop: you can still jump for a moment
       } else {
         pl.alt = gh;
       }
@@ -903,7 +1085,7 @@ export function createRide({
     pl.hop = Math.max(0, (pl.hop || 0) - dt);
     if (pl.jumpQueued > 0 && (!pl.airborne || pl.hop > 0)) {
       pl.hop = 0;
-      pl.vy = Math.max(0, gvy) + c.jump * m.jump;
+      pl.vy = THREE.MathUtils.clamp(gvy, 0, 3) + c.jump * m.jump;
       pl.airborne = true;
       pl.jumpQueued = 0;
       jumps++;
@@ -920,12 +1102,14 @@ export function createRide({
         pl.alt = gh; pl.vy = 0; pl.airborne = false; pl.squash = 0.25;
         emitSpray(pl, 14, 1.2);
         if (pl.jumpQueued > 0) { // jump pressed just before landing: bounce right off again
-          pl.vy = Math.max(0, gvy) + c.jump * m.jump; pl.airborne = true; pl.alt += 0.01; pl.jumpQueued = 0;
+          pl.vy = THREE.MathUtils.clamp(gvy, 0, 3) + c.jump * m.jump; pl.airborne = true; pl.alt += 0.01; pl.jumpQueued = 0;
           jumps++;
           onEvent?.('jump', { by: pl.id });
         }
       }
     }
+    pl.bounceTime = Math.max(0, (pl.bounceTime || 0) - dt);
+    if (!pl.bounceTime) pl.bouncedOn = null;
     pl.y = pl.alt - gh; // height above the snow (used for collisions)
 
     // Collisions
@@ -941,10 +1125,13 @@ export function createRide({
         }
       } else if (o.patch) {
         // handled above
-      } else if (o.hw) { // log, fence, crates: a box
-        if (Math.abs(dx) < o.hw + 0.3 && Math.abs(dz) < o.hd + c.sled.length * 0.4 && pl.y < o.h) crash(pl);
-      } else if (Math.hypot(dx, dz) < o.r + 0.38 && pl.y < o.h) {
-        crash(pl);
+      } else if (pl.y < o.h && o !== pl.bouncedOn) {
+        const hit = o.hw ? Math.abs(dx) < o.hw + 0.3 && Math.abs(dz) < o.hd + pl.length * 0.4 // log, fence, crates: a box
+                         : Math.hypot(dx, dz) < o.r + 0.38;
+        if (!hit) continue;
+        // Coming down on top of it? Then you bounce off. Hitting its side is a crash.
+        const onTop = pl.airborne && o.h < 90 && pl.y > o.h * (pl.vy <= 0.5 ? 0.45 : 0.72);
+        if (onTop) bounce(pl, o); else crash(pl);
       }
     }
 
@@ -998,7 +1185,7 @@ export function createRide({
   const camLook = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   let camX = players.reduce((a, p) => a + p.x, 0) / players.length;
-  let camAlt = 0;
+  let camAlt = 0, camDip = 0;
   function placeCamera(dt, snap = false) {
     const active = players.filter(p => !p.crashed);
     const focus = active.length ? active : players;
@@ -1014,13 +1201,17 @@ export function createRide({
     const k = snap ? 1 : 1 - Math.exp(-dt * 5);
     camX += (cx - camX) * k;
     camAlt += (alt - camAlt) * (snap ? 1 : 1 - Math.exp(-dt * 6));
-    const tall = mode === 'together'; // look over Dad's shoulder so Emmy stays visible
+    const tall = mode === 'together' && front !== 'dad'; // look over Dad's shoulder so Emmy stays visible
     const back = 5.8 + spreadX * 0.42 + spreadZ * 0.35 + (tall ? 0.6 : 0);
     const up = 2.7 + spreadX * 0.18 + spreadZ * 0.12 + (tall ? 1.4 : 0);
     const airY = Math.max(0, ...focus.map(p => p.y));
     world.localToWorld(tmp.set(camX + (tall ? 1.4 : 0), camAlt + up + airY * 0.4, maxZ + back));
     if (snap) camPos.copy(tmp); else camPos.lerp(tmp, 1 - Math.exp(-dt * 10));
-    world.localToWorld(camLook.set(camX * 0.5 + cx * 0.5, camAlt + 0.9 + airY * 0.3, cz - 9));
+    // Look out over the valley instead of straight at the snow: the track drops away in front of you
+    const lx = trackCenter(cz - 14);
+    const dip = groundHeight(lx, cz - 14) - groundHeight(cx, cz); // is there a hill or a drop ahead?
+    camDip += (dip - camDip) * (snap ? 1 : 1 - Math.exp(-dt * 3));
+    world.localToWorld(camLook.set(camX * 0.5 + cx * 0.5, camAlt + up - 0.45 - (up - 2.7) * 0.75 + airY * 0.3 + camDip * 0.45, cz - 9));
     camera.position.copy(camPos);
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake;
@@ -1033,8 +1224,12 @@ export function createRide({
     // The sun (and its shadows) follow the riders; mountains stay on the horizon
     world.localToWorld(tmp.set(cx, alt, cz - 6));
     sun.target.position.copy(tmp);
-    sun.position.copy(tmp).add(new THREE.Vector3(8, 18, 6));
-    mountains.position.set(camera.position.x, camera.position.y - 75, camera.position.z);
+    sun.position.copy(tmp).add(new THREE.Vector3(8, 18, introOn ? THREE.MathUtils.lerp(-16, 6, intro.swing) : 6)); // (in the show it shines on their faces)
+    if (introOn) intro.aim(camera, camPos, camLook);
+    mountains.position.set(camera.position.x, camera.position.y - VALLEY_DEPTH, camera.position.z);
+    valley.position.copy(mountains.position);
+    sky.position.copy(mountains.position);
+    valley.userData.scroll(cx * 0.5, cz * 0.5);
   }
 
   // ---------- visuals for one sled + its riders ----------
@@ -1062,11 +1257,11 @@ export function createRide({
 
     pl.riders.forEach((r, i) => {
       const u = r.model.userData;
-      if (!pl.crashed) {
+      if (r.acting) { /* busy with the show: intro.js moves them */ } else if (!pl.crashed) {
         const steer = pl.vx / c.steerMax;
-        const myLean = pl.riders.length > 1 && r.create === createEmmy ? pl.lean : steer;
+        const myLean = r.front ? pl.lean : steer;
         u.head.rotation.y = -steer * 0.35;
-        u.body.rotation.z = myLean * (r.create === createEmmy && pl.riders.length > 1 ? 0.3 : 0.18);
+        u.body.rotation.z = myLean * (r.front ? 0.3 : 0.18);
         const armX = pl.airborne ? -2.6 : -0.95;
         u.armL.rotation.x += (armX - u.armL.rotation.x) * Math.min(1, dt * 8);
         u.armR.rotation.x += (armX - u.armR.rotation.x) * Math.min(1, dt * 8);
@@ -1098,7 +1293,9 @@ export function createRide({
     surfaceTime.value = time;
 
     // ----- countdown -----
-    if (countdown > 0) {
+    intro.update(dt);
+    if (introOn && intro.over) { introOn = false; onIntro?.(false); }
+    if (countdown > 0 && !introOn) {
       countdown -= dt;
       const n = countdown > 2.6 ? 3 : countdown > 1.6 ? 2 : countdown > 0.6 ? 1 : 'Go!';
       if (n !== lastCount) { lastCount = n; onCountdown?.(n); }
@@ -1131,7 +1328,7 @@ export function createRide({
         if (b.z - a.z > DUO_MAX_GAP) a.z = b.z - DUO_MAX_GAP;
         // Sleds bump each other instead of driving through
         const dx = a.x - b.x;
-        if (Math.abs(dx) < 0.75 && Math.abs(a.z - b.z) < 1.3) {
+        if (Math.abs(dx) < 0.75 && Math.abs(a.z - b.z) < Math.max(1.3, (a.length + b.length) * 0.45)) {
           const push = (0.75 - Math.abs(dx)) * (dx >= 0 ? 1 : -1);
           a.x += push * 0.5; b.x -= push * 0.5;
           a.vx += push * 4; b.vx -= push * 4;
@@ -1177,16 +1374,30 @@ export function createRide({
     clouds.rotation.y += dt * 0.004;
   }
 
-  // Movers (penguins, tumbleweeds, tires) go from side to side across the track
+  // Movers: side to side, in circles, or (crossers) straight across as you get close
   function animateObstacles(dt) {
     for (const o of obstacles) {
+      if (o.squish > 0) { // dented by a bounce: springs back
+        o.squish = Math.max(0, o.squish - dt);
+        o.baseScale ??= o.mesh.scale.y;
+        o.mesh.scale.y = o.baseScale * (1 - 0.45 * Math.sin(o.squish / 0.35 * Math.PI) * (o.squish / 0.35));
+      }
       if (!o.mover) continue;
-      const t = time * o.freq + o.phase;
-      const nx = o.x0 + Math.sin(t) * o.amp;
+      let nx;
+      if (o.crosser) {
+        const pl = players.reduce((a, p) => (Math.abs(p.z - o.z) < Math.abs(a.z - o.z) ? p : a));
+        if (pl.z - o.z < Math.max(22, pl.speed * o.lead)) o.going = true;
+        if (o.going && Math.abs(o.off) <= BANK) o.off += o.side * Math.min(6.5, 4 + -o.z / 1200) * dt;
+        nx = trackCenter(o.z) + o.off;
+      } else {
+        const t = time * o.freq + o.phase;
+        nx = o.x0 + Math.sin(t) * o.amp;
+        if (o.ampZ) o.z = o.z0 + Math.cos(t) * o.ampZ;
+      }
       const dx = nx - o.x;
       o.x = nx;
       o.mesh.position.set(o.x, groundHeight(o.x, o.z), o.z);
-      W.animateMover(o, time, dt, dx);
+      (o.animate || W.animateMover)(o, time, dt, dx);
     }
   }
 
@@ -1196,7 +1407,9 @@ export function createRide({
   updateGround(players[0].x, 0);
   updatePiste(0, 0);
   for (const pl of players) { pl.alt = groundHeight(pl.x, pl.z); animatePlayer(pl, 0); }
+  intro.update(0);
   placeCamera(0, true);
+  onIntro?.(true);
 
   return {
     scene,
@@ -1215,14 +1428,18 @@ export function createRide({
     get grounded() { return players.some(p => !p.airborne && !p.crashed); },
     get running() { return countdown <= 0 && lives > 0; },
     sleds: players.map(p => p.sledDef),
-    debug: { players, cracks, obstacles }, // for testing in the browser console
+    skipIntro,
+    get introAct() { return introOn ? intro.act : null; },
+    debug: { players, cracks, obstacles, gifts }, // for testing in the browser console
     dispose() {
       for (const o of decor) if (o.userData.own) disposeOwn(o);
       for (const o of obstacles) if (o.mesh.userData.own) disposeOwn(o.mesh);
       for (const c of cracks) disposeOwn(c.group);
+      valley.userData.dispose();
       for (const pl of players) { pl.trail.mesh.geometry.dispose(); pl.trail.mesh.material.dispose(); }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('pointerdown', onSkipClick);
       window.removeEventListener('blur', onBlur);
     },
   };
