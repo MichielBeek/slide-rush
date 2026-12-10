@@ -613,3 +613,37 @@ export function buildGift() {
   }
   return pick(giftProtos).clone();
 }
+
+// A big shiny heart in a glass bubble: an extra life
+let heartProto = null;
+export function buildHeart() {
+  if (!heartProto) {
+    const g = new THREE.Group(), spin = new THREE.Group();
+    spin.name = 'spin';
+    g.add(spin);
+    const sh = new THREE.Shape();
+    sh.moveTo(0, -0.36);
+    sh.bezierCurveTo(-0.1, -0.26, -0.4, -0.06, -0.4, 0.14);
+    sh.bezierCurveTo(-0.4, 0.42, -0.06, 0.42, 0, 0.18);
+    sh.bezierCurveTo(0.06, 0.42, 0.4, 0.42, 0.4, 0.14);
+    sh.bezierCurveTo(0.4, -0.06, 0.1, -0.26, 0, -0.36);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.09, bevelSegments: 5, curveSegments: 16 });
+    geo.translate(0, 0, -0.06);
+    spin.add(mesh(geo, toon(0xff3b5c, { emissive: 0x5a0818, outlineColor: 0x6a0a20 })));
+    const shine = toon(0xffffff, { emissive: 0xffffff, outline: false });
+    for (const z of [1, -1]) { // a highlight on both sides
+      const s = mesh(new THREE.SphereGeometry(0.09, 10, 8).scale(0.6, 1.1, 0.25), shine, -z * 0.22, 0.2, z * 0.15);
+      s.rotation.z = -z * 0.6;
+      spin.add(s);
+    }
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.62, 28, 20), glassMaterial(0xff7a9c));
+    bubble.name = 'bubble';
+    g.add(bubble);
+    const star = mesh(new THREE.OctahedronGeometry(0.1), toon(0xfff6b0, { emissive: 0xffe066, outline: false }), 0.45, 0.4, 0.1);
+    star.name = 'twinkle';
+    g.add(star);
+    g.userData.kind = 'heart';
+    heartProto = g;
+  }
+  return heartProto.clone();
+}

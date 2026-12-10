@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
-import { buildClouds, buildDistanceSign, buildGift } from './props.js';
+import { buildClouds, buildDistanceSign, buildGift, buildHeart } from './props.js';
 import { buildArch } from './arches.js';
 import { worldById, skyTexture, makeMover } from './worlds.js';
 import { sledById } from './sleds.js';
@@ -657,11 +657,35 @@ export function createRide({
       gifts.push(g);
     }
   }
+  // Hearts: an extra life in Duo, now and then
+  let nextHeartD = rand(130, 220);
+  function spawnHeart(d) {
+    const z = -d;
+    if (cracks.some(c => z < c.near + 5 && z > c.far - 5)) return false;
+    for (let tries = 0; tries < 12; tries++) {
+      const x = trackCenter(z) + rand(-1, 1) * (HALF_WIDTH - 1.4);
+      if (obstacles.some(o => Math.abs(o.z - z) < 5 && (o.crosser || Math.abs(o.x - x) < halfSize(o) + 1.4))) continue;
+      if (gifts.some(g => Math.hypot(g.position.x - x, g.position.z - z) < 1.6)) continue;
+      const h = buildHeart();
+      h.position.set(x, groundHeight(x, z) + 0.75, z);
+      h.userData.phase = Math.random() * 6;
+      world.add(h);
+      gifts.push(h); // floats, sparkles and gets picked up just like a gift
+      return true;
+    }
+    return false;
+  }
   function collectGift(i, pl) {
     const g = gifts[i];
     gifts.splice(i, 1);
     g.userData.pop = 0;
     popping.push(g);
+    if (g.userData.kind === 'heart') {
+      if (lives <= 0) return; // too late!
+      lives++;
+      onEvent?.('heart', { by: pl.id, lives });
+      return;
+    }
     giftCount++;
     onEvent?.('gift', { count: giftCount, by: pl.id });
   }
@@ -960,6 +984,7 @@ export function createRide({
     }
     while (-nextSignM > frontZ - 170) { spawnSign(nextSignM); nextSignM += 50; }
     while (nextGiftZ > frontZ - 120) { spawnGiftLine(nextGiftZ); nextGiftZ -= rand(24, 42); }
+    while (mode === 'duo' && nextHeartD < d + 115) nextHeartD += spawnHeart(nextHeartD) ? rand(220, 360) : 6;
     // Scenery never moves: work out its place once, instead of every frame (saves a lot of time)
     for (let i = decor.length - 1; i >= 0 && !decor[i].userData.frozen; i--) {
       decor[i].userData.frozen = true;
@@ -1380,7 +1405,7 @@ export function createRide({
     get grounded() { return players.some(p => !p.airborne && !p.crashed); },
     get running() { return countdown <= 0 && lives > 0; },
     sleds: players.map(p => p.sledDef),
-    debug: { players, cracks, obstacles }, // for testing in the browser console
+    debug: { players, cracks, obstacles, gifts }, // for testing in the browser console
     dispose() {
       for (const o of decor) if (o.userData.own) disposeOwn(o);
       for (const o of obstacles) if (o.mesh.userData.own) disposeOwn(o.mesh);

@@ -132,6 +132,7 @@ const SFX = {
     [84, 88, 91].forEach(n => tone({ type: 'sawtooth', f: note(n), dur: 0.9, vol: 0.05, at: 0.42, vibrato: 6, filter: 4000 }));
   },
   shield: () => { [1250, 1870, 2490].forEach((f, i) => tone({ type: 'square', f, dur: 0.5, vol: 0.05, at: i * 0.01, filter: 5000 })); noise({ dur: 0.25, vol: 0.2, type: 'highpass', f: 2500 }); },
+  life: () => [72, 76, 79, 84].forEach((n, i) => tone({ type: 'triangle', f: note(n), dur: 0.25, vol: 0.14, at: i * 0.07 })),
   heart: () => tone({ type: 'square', f: 660, to: 220, dur: 0.35, vol: 0.1, filter: 2000 }),
   wipeout: () => [[55, 0.28], [54, 0.28], [53, 0.28], [52, 0.9]].reduce((at, [n, d]) => {
     tone({ type: 'sawtooth', f: note(n), dur: d, vol: 0.12, at, vibrato: d > 0.5 ? 6 : 0, filter: 1100 });

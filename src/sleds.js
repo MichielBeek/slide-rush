@@ -16,11 +16,11 @@ export const SLEDS = [
   { id: 'bathtub', name: 'Bathtub', desc: 'Heavy and tough: shrugs off one crash.', speed: 1.06, steer: 0.84, jump: 0.86, surface: { snow: 1.0, sand: 0.96, junk: 1.02 }, ability: 'shield', build: buildBathtub },
   { id: 'cart', name: 'Shopping Cart', desc: 'Rattles fast over junk. Wobbly in sand.', speed: 1.05, steer: 0.95, jump: 0.9, surface: { snow: 0.95, sand: 0.86, junk: 1.12 }, build: buildCart },
   { id: 'ironing', name: 'Ironing Board', desc: 'Long and super fast, but hard to turn.', speed: 1.1, steer: 0.82, jump: 0.95, surface: { snow: 1.04, sand: 1.0, junk: 0.95 }, build: buildIroningBoard },
-  { id: 'hamster', name: 'Hamster', desc: 'A giant fluffy friend. Pulls in gifts like a magnet!', speed: 0.97, steer: 1.05, jump: 1.1, surface: { snow: 1.0, sand: 1.0, junk: 1.0 }, ability: 'magnet', build: buildHamster },
-  { id: 'unicorn', name: 'Pool Unicorn', desc: 'Bouncy! Floats long in the air.', speed: 0.98, steer: 1.0, jump: 1.14, surface: { snow: 0.98, sand: 1.04, junk: 0.95 }, ability: 'float', build: buildUnicorn },
+  { id: 'hamster', name: 'Flipflap', desc: 'A giant fluffy friend. Pulls in gifts like a magnet!', speed: 0.97, steer: 1.05, jump: 1.1, surface: { snow: 1.0, sand: 1.0, junk: 1.0 }, ability: 'magnet', build: buildHamster },
+  { id: 'unicorn', name: 'Unicorn', desc: 'Bouncy! Floats long in the air.', speed: 0.98, steer: 1.0, jump: 1.14, surface: { snow: 0.98, sand: 1.04, junk: 0.95 }, ability: 'float', build: buildUnicorn },
   { id: 'door', name: 'Front Door', desc: 'A sturdy wooden front door. Rumbles over scrap.', speed: 1.04, steer: 0.92, jump: 0.92, surface: { snow: 0.95, sand: 0.95, junk: 1.12 }, build: buildFrontDoor },
   { id: 'lid', name: 'Trash Can', desc: 'A rolling metal bin: the sharpest steering of all.', speed: 0.95, steer: 1.25, jump: 1.0, surface: { snow: 1.02, sand: 0.95, junk: 1.06 }, build: buildTrashCan },
-  { id: 'kitten', name: 'Kitten', desc: 'Never slips: ice, oil and quicksand can’t stop her.', speed: 1.0, steer: 1.0, jump: 1.0, surface: { snow: 1.0, sand: 1.0, junk: 1.0 }, ability: 'grip', build: buildKitten },
+  { id: 'kitten', name: 'Kruimel', desc: 'Never slips: ice, oil and quicksand can’t stop her.', speed: 1.0, steer: 1.0, jump: 1.0, surface: { snow: 1.0, sand: 1.0, junk: 1.0 }, ability: 'grip', build: buildKitten },
   { id: 'dogbed', name: 'Dog Cushion', desc: 'Big, soft and cosy. Bounces a little higher.', speed: 0.96, steer: 1.02, jump: 1.08, surface: { snow: 1.04, sand: 1.06, junk: 0.92 }, build: buildDogBed },
 ];
 export const sledById = id => SLEDS.find(s => s.id === id) || SLEDS[0];
@@ -560,34 +560,40 @@ function buildTrashCan({ length: L, width: W }) {
 }
 
 // ---------------------------------------------------------------------
-//  A cute ginger tabby kitten lying down, so you can ride on her back
+//  Kruimel: a cute black cat with big white spots, lying down, so you can ride on her back
 // ---------------------------------------------------------------------
-let tabbyTex = null;
+let catTex = null, catHeadTex = null;
+// Black fur with white spots: [across, along, width, height] (0..1 of the picture)
+const catFur = spots => makeTexture(256, 256, (c, w, h) => {
+  c.fillStyle = '#25252c'; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#fff8ef';
+  for (const [u, v, rw, rh] of spots) for (const wrap of [-1, 0, 1]) { // (wraps round the seam)
+    c.beginPath();
+    for (let i = 0; i < 48; i++) { // a round spot with a slightly wobbly edge
+      const a = i / 48 * Math.PI * 2, k = 1 + Math.sin(a * 3 + u * 20) * 0.1 + Math.sin(a * 5 + v * 30) * 0.06;
+      c.lineTo((u + wrap + Math.cos(a) * rw * k) * w, (1 - v - Math.sin(a) * rh * k) * h);
+    }
+    c.fill();
+  }
+  for (let i = 0; i < 900; i++) { // soft strands of fur
+    c.fillStyle = Math.random() < 0.5 ? `rgba(150,150,175,${Math.random() * 0.16})` : `rgba(0,0,0,${Math.random() * 0.12})`;
+    c.fillRect(Math.random() * w, Math.random() * h, 1, 3 + Math.random() * 3);
+  }
+});
 function buildKitten({ length: L, width: W }) {
-  tabbyTex ??= makeTexture(64, 256, (c, w, h) => {
-    c.fillStyle = '#f2a44e'; c.fillRect(0, 0, w, h);
-    for (let y = 6; y < h; y += 21) { // soft wavy stripes
-      c.fillStyle = '#c8682a';
-      c.beginPath();
-      for (let x = 0; x <= w; x += 4) c.lineTo(x, y + Math.sin(x * 0.2 + y) * 3);
-      for (let x = w; x >= 0; x -= 4) c.lineTo(x, y + 8 + Math.sin(x * 0.25 + y) * 2);
-      c.fill();
-    }
-    for (let i = 0; i < 500; i++) { // fluffy fur strands
-      c.fillStyle = Math.random() < 0.5 ? `rgba(255,225,170,${Math.random() * 0.35})` : `rgba(150,70,20,${Math.random() * 0.2})`;
-      c.fillRect(Math.random() * w, Math.random() * h, 1, 3 + Math.random() * 3);
-    }
-  });
+  // body: top is at 0.75 across, the sides at 0.5 and 0/1; the tail end is at the top of the picture
+  catTex ??= catFur([[0.6, 0.36, 0.1, 0.12], [0.95, 0.5, 0.1, 0.14], [0.8, 0.74, 0.12, 0.09], [0.5, 0.72, 0.08, 0.1]]);
+  // head: her face is at 0.75 across. A white stripe between the eyes and one spot over an ear
+  catHeadTex ??= catFur([[0.75, 0.5, 0.035, 0.22], [0.75, 0.36, 0.075, 0.1], [0.56, 0.72, 0.09, 0.13]]);
   const g = new THREE.Group();
   const s = Math.min(1.15, Math.max(0.8, L / 1.6));
-  const fur = toon(0xffffff, { map: tabbyTex, outlineColor: 0x6a3410 });
-  const orange = toon(0xf2a44e, { outlineColor: 0x6a3410 });
+  const fur = toon(0xffffff, { map: catTex, outlineColor: 0x060608 });
+  const black = toon(0x25252c, { outlineColor: 0x060608 });
   const white = toon(0xfff8ef, { outlineColor: 0x8a6a50 });
   const pink = toon(0xffa3b5, { outlineColor: 0x8c3a50 });
-  const stripe = toon(0xc8682a, { outline: false });
   const bodyLen = L * 0.58;
   const bw = W * 0.7 + 0.1;
-  // body: a sphere turned so its stripes wrap around her like rings
+  // body: a ball turned on its side, with the spots on it
   const bodyGeo = new THREE.SphereGeometry(1, 36, 28);
   bodyGeo.rotateX(Math.PI / 2);
   bodyGeo.scale(bw, 0.4 * s, bodyLen);
@@ -607,7 +613,7 @@ function buildKitten({ length: L, width: W }) {
   for (const side of [-1, 1]) {
     const a = new THREE.Vector3(side * bw * 0.45, 0.2 * s, -bodyLen * 0.62);
     const b = new THREE.Vector3(side * bw * 0.48, 0.08, -bodyLen * 1.12);
-    g.add(limb(a, b, 0.075 * s, orange));
+    g.add(limb(a, b, 0.075 * s, black));
     g.add(mesh(new THREE.SphereGeometry(0.095 * s, 14, 10).scale(1, 0.6, 1.3), white, b.x, 0.07, b.z - 0.04));
     for (let i = 0; i < 3; i++) g.add(mesh(new THREE.SphereGeometry(0.03 * s, 8, 6), white, b.x + (i - 1) * 0.05 * s, 0.1, b.z - 0.12 * s));
   }
@@ -616,19 +622,13 @@ function buildKitten({ length: L, width: W }) {
   head.position.set(0, 0.74 * s, -bodyLen - 0.02);
   g.add(head);
   const hs = 0.33 * s;
-  head.add(mesh(new THREE.SphereGeometry(hs, 30, 22).scale(1.15, 0.95, 1), orange));
+  head.add(mesh(new THREE.SphereGeometry(hs, 30, 22).scale(1.15, 0.95, 1), toon(0xffffff, { map: catHeadTex, outlineColor: 0x060608 })));
   for (const side of [-1, 1]) {
-    head.add(mesh(new THREE.SphereGeometry(hs * 0.42, 16, 12).scale(1.1, 0.85, 0.9), orange, side * hs * 0.72, -hs * 0.32, -hs * 0.15)); // fluffy cheeks
+    head.add(mesh(new THREE.SphereGeometry(hs * 0.42, 16, 12).scale(1.1, 0.85, 0.9), black, side * hs * 0.72, -hs * 0.32, -hs * 0.15)); // fluffy cheeks
     head.add(mesh(new THREE.SphereGeometry(hs * 0.3, 16, 12), white, side * hs * 0.2, -hs * 0.36, -hs * 0.8)); // muzzle
   }
   head.add(mesh(new THREE.SphereGeometry(hs * 0.2, 12, 10), white, 0, -hs * 0.55, -hs * 0.7)); // chin
   head.add(mesh(new THREE.SphereGeometry(hs * 0.1, 12, 10).scale(1.3, 0.8, 0.8), pink, 0, -hs * 0.17, -hs * 1.02)); // nose
-  // the "M" stripes on her forehead
-  for (const [x, rz, len] of [[-0.18, 0.3, 0.3], [0, 0, 0.36], [0.18, -0.3, 0.3]]) {
-    const st = mesh(new THREE.CapsuleGeometry(hs * 0.04, hs * len, 4, 6), stripe, x * hs, hs * 0.55, -hs * 0.8);
-    st.rotation.set(-0.7, 0, rz);
-    head.add(st);
-  }
   // big green eyes with slit pupils
   const eyes = [];
   for (const side of [-1, 1]) {
@@ -641,7 +641,7 @@ function buildKitten({ length: L, width: W }) {
     head.add(e);
     eyes.push(e);
     // triangle ears with pink insides
-    const ear = mesh(new THREE.ConeGeometry(hs * 0.4, hs * 0.78, 4), orange, side * hs * 0.6, hs * 0.88, -hs * 0.05);
+    const ear = mesh(new THREE.ConeGeometry(hs * 0.4, hs * 0.78, 4), black, side * hs * 0.6, hs * 0.88, -hs * 0.05);
     ear.rotation.set(0, Math.PI / 4, side * -0.35);
     ear.scale.set(1, 1, 0.5);
     head.add(ear);
@@ -663,7 +663,7 @@ function buildKitten({ length: L, width: W }) {
     m.rotation.z = Math.PI;
     head.add(m);
   }
-  // striped tail curling along her side
+  // black tail with a white tip, curling along her side
   const tailGroup = new THREE.Group();
   tailGroup.position.set(0, 0.3 * s, bodyLen * 0.95);
   g.add(tailGroup);
@@ -673,13 +673,8 @@ function buildKitten({ length: L, width: W }) {
     new THREE.Vector3(bw * 1.0, -0.18 * s, -bodyLen * 0.3),
     new THREE.Vector3(bw * 1.02, -0.2 * s, -bodyLen * 0.9),
   ]);
-  const tailTex = tabbyTex.clone();
-  tailTex.center.set(0.5, 0.5);
-  tailTex.rotation = Math.PI / 2;
-  tailTex.repeat.set(1.6, 1);
-  tailTex.needsUpdate = true;
-  tailGroup.add(mesh(new THREE.TubeGeometry(curve, 30, 0.07 * s, 12, false), toon(0xffffff, { map: tailTex, outlineColor: 0x6a3410 })));
-  tailGroup.add(mesh(new THREE.SphereGeometry(0.07 * s, 12, 10), toon(0xc8682a, { outlineColor: 0x6a3410 }), bw * 1.02, -0.2 * s, -bodyLen * 0.9));
+  tailGroup.add(mesh(new THREE.TubeGeometry(curve, 30, 0.07 * s, 12, false), black));
+  tailGroup.add(mesh(new THREE.SphereGeometry(0.085 * s, 14, 12).scale(1, 1, 1.5), white, bw * 1.02, -0.2 * s, -bodyLen * 0.9));
   g.userData.deckTop = 0.78 * s;
   g.userData.head = head;
   g.userData.animate = t => {

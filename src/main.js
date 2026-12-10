@@ -665,11 +665,12 @@ function rideHint() {
 
 const HEART = '<path d="M12 21s-7.5-4.6-9.6-9.4C.9 8 3 4 6.8 4c2.2 0 3.8 1.3 5.2 3 1.4-1.7 3-3 5.2-3C21 4 23.1 8 21.6 11.6 19.5 16.4 12 21 12 21z" fill="url(#hg)"/><path d="M6.5 6.5c-1.5.3-2.6 1.7-2.5 3.3" stroke="#fff" stroke-width="1.6" stroke-linecap="round" fill="none" opacity=".7"/>';
 const HEART_DEFS = '<defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b8e"/><stop offset="1" stop-color="#e0194f"/></linearGradient></defs>';
-function renderLives(n, max) {
+// One big heart with the number of lives next to it
+function renderLives(n) {
   if (n === shownLives) return;
+  const anim = shownLives < 0 ? '' : n < shownLives ? 'lose' : 'gain';
   shownLives = n;
-  ui.lives.innerHTML = Array.from({ length: max }, (_, i) =>
-    `<svg class="heart${i >= n ? ' lost' : ''}${i === n ? ' lost-now' : ''}" viewBox="0 0 24 24">${HEART_DEFS}${HEART}</svg>`).join('');
+  ui.lives.innerHTML = `<svg class="heart${n <= 0 ? ' lost' : ''} ${anim}" viewBox="0 0 24 24">${HEART_DEFS}${HEART}</svg><b>${n}</b>`;
 }
 
 // Pop-ups in the middle of the screen
@@ -799,6 +800,7 @@ function startRide() {
         }
         if (data.count > runGiftBest) $('gift-best').textContent = data.count;
       }
+      if (type === 'heart') { sound.play('life'); showToast('+1 ❤', t('extraLife'), 'gift'); restartAnim(ui.flash, 'go'); }
       if (type === 'shield') { showToast(t('shieldToast'), t('bathtubSaved'), 'shield'); restartAnim(ui.flash, 'go'); sound.play('shield'); pow('shield', { force: true }); }
       if (type === 'crash') {
         sound.play('crash');
@@ -991,7 +993,7 @@ function updateHud(dt) {
     ui.patch.textContent = worldText(ride.world, 'patchText');
     ui.patch.classList.toggle('on', patchOn);
   }
-  if (ride.maxLives > 1) renderLives(ride.lives, ride.maxLives);
+  if (ride.maxLives > 1) renderLives(ride.lives);
   if (!paused && ride.running) sound.updateRide(Math.min(1, kmh / 140), ride.grounded);
   else sound.updateRide(0, false);
   hintTimer += dt;

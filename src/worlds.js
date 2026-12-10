@@ -174,7 +174,7 @@ const woodRamp = variants(() => buildRamp({ color: 0xd9a35b, outline: 0x6b3e12, 
 const DUNES = {
   id: 'dunes',
   trail: 0xa0703c, // color of the sled tracks
-  name: 'Sand Dunes',
+  name: 'Desert',
   tagline: 'Hot sand, big dunes and rolling tumbleweeds.',
   surface: 'sand',
   emoji: '🏜️',
