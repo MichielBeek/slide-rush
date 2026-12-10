@@ -755,6 +755,7 @@ function countUp(el, to, ms = 900) {
 }
 
 function startRide() {
+  endFade();
   if (ride) ride.dispose();
   setPaused(false);
   ui.gameover.hidden = true;
@@ -1065,7 +1066,7 @@ function showQuality() {
   $('gfx-name').textContent = name;
 }
 
-let lastFrame = 0;
+let lastFrame = 0, fading = null;
 function loop(now = 0) {
   // On fast screens (120 or 144 pictures a second) skip some: looks the same, and the computer stays cool and quiet
   if (now - lastFrame < 12) { requestAnimationFrame(loop); return; }
@@ -1076,7 +1077,7 @@ function loop(now = 0) {
 
   if (title) {
     title.update(dt);
-    if (title) gfx.render(title.scene, title.camera, { dt, speed: title.rush, dof: { near: title.focus - 2, nearLen: title.focus * 0.35, far: title.focus + 3, farLen: 14, farMax: 0.45, size: 0.0065 } });
+    if (title) gfx.render(title.scene, title.camera, { dt, speed: title.rush, dof: titleDof(title) });
     requestAnimationFrame(loop);
     return;
   }
@@ -1088,6 +1089,7 @@ function loop(now = 0) {
     return;
   }
 
+  if (fading) drawFade(dt);
   env.u.uTime.value = surfaceTime.value = t;
   weather.update(dt, camera, t);
   controls.update();
@@ -1154,13 +1156,37 @@ $('toggle-settings').addEventListener('click', () => { sound.play('click'); open
 document.addEventListener('click', e => { if (!e.target.closest?.('.settings')) openSettings(false); });
 
 // ---------- the title screen ----------
+const FADE = 3; // seconds
+const titleDof = s => ({ near: s.focus - 2, nearLen: s.focus * 0.35, far: s.focus + 3, farLen: 14, farMax: 0.45, size: 0.0065 });
+function drawFade(dt) {
+  const { title: s, picture } = fading;
+  if ((fading.left -= dt) <= 0) { endFade(); return; }
+  s.light();
+  s.linger(dt);
+  gfx.render(s.scene, s.camera, { dt, speed: s.rush, dof: titleDof(s) });
+  const from = renderer.domElement;
+  if (picture.width !== from.width || picture.height !== from.height) { picture.width = from.width; picture.height = from.height; }
+  picture.getContext('2d').drawImage(from, 0, 0);
+  menuLight();
+}
+function endFade() {
+  if (!fading) return;
+  fading.title.dispose();
+  fading = null;
+  $('title').remove();
+}
 function endTitle() {
   if (!title) return;
-  title.dispose();
+  // The title screen keeps playing on top, and slowly melts away into the menu
+  const picture = document.createElement('canvas');
+  picture.className = 't-picture';
+  fading = { title, picture, left: FADE };
   title = null;
   menuLight();
   window.removeEventListener('keydown', titleKey, true);
-  $('title').remove();
+  $('title').prepend(picture);
+  $('title').style.setProperty('--fade', `${FADE}s`);
+  $('title').classList.add('fade');
   document.body.classList.remove('titling');
   sound.music('menu');
   resize(); moveIndicator(); fitStartLabel();

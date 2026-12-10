@@ -245,6 +245,7 @@ export function createTitle({ onSound, onSlam, onEnd }) {
       }
       show(dt);
     },
+    linger(dt) { idle += dt; t += dt; show(dt); }, // keeps moving while the menu fades in
     dispose() { scene.traverse(o => o.geometry?.dispose()); parts.dispose(); range.userData.dispose(); sun.shadow.map?.dispose(); },
   };
 }
