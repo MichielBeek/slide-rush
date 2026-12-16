@@ -1,3 +1,5 @@
+// Fine detail on the ground and the track.
+//
 // Extra detail for the ground and the track, in every world.
 // On top of each world's own texture we mix in:
 //  - big, soft light and dark patches (so large areas never look flat),
