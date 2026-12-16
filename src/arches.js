@@ -1,3 +1,5 @@
+// Distance arches across the track.
+//
 // The big distance arches (50 m, 100 m, 250 m...) across the track: a different one in every world.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
