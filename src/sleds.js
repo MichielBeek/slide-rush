@@ -1,3 +1,5 @@
+// All sleds, with their speed and abilities.
+//
 // All the things you can slide on. Each one has its own model, stats,
 // how well it does on each surface (snow, sand, junk), and sometimes a special ability.
 import * as THREE from 'three';
