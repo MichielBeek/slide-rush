@@ -1,3 +1,5 @@
+// Small things beside the track, like pebbles and twigs.
+//
 // Little things scattered beside the track (pebbles, twigs, gumdrops, bolts...).
 // Each cluster is ONE mesh (all its pieces merged, colored per vertex), and a ride
 // only builds a handful of clusters per world and reuses them, so this stays cheap.
