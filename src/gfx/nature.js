@@ -1,3 +1,5 @@
+// Snowy trees and the mountains on the horizon.
+//
 // Snowy nature: detailed pines heavy with snow, birches, and the mountain range on the horizon.
 // Every tree is one painted mesh (see toon.js), so even with a lot of detail it's quick to draw.
 import * as THREE from 'three';
