@@ -1,3 +1,5 @@
+// Cartoon look of all materials.
+//
 // Cartoon ("toon") materials: light falls on them in a few clear steps instead of a
 // smooth gradient, and each one gets a matching dark outline. This is what gives
 // mobile runner games their bright, clean cartoon look.
