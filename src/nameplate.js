@@ -1,3 +1,5 @@
+// 3D nameplate above a character's head.
+//
 // A fancy 3D nameplate that floats above a character's head and turns around:
 // a thick plate in the rider's color inside a golden frame, a gold star on top,
 // jewels on both ends, 3D lettering, a shine that sweeps across and orbiting sparkles.
