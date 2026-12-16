@@ -1,3 +1,4 @@
+# Small web server that runs the game on your PC
 """A tiny local web server for Slide Rush.
 
 It works like `python -m http.server`, but tells the browser not to keep old
