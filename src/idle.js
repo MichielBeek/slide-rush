@@ -1,3 +1,5 @@
+// Little moves Dad and Emmy make in the menu.
+//
 // The little moves Papa and Emmy make in the menu (one every 10 seconds).
 // How a pose works is written in pose.js.
 import { applyPose, lerp, ramp, hump, clamp, jump, timeline, rest, hand, hands, PLACE } from './pose.js';
