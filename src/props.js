@@ -1,3 +1,5 @@
+// 3D objects on the mountain: sleds, trees, obstacles and signs.
+//
 // All the 3D objects on the mountain: sleds, trees, obstacles, scenery, signs.
 // Built from simple shapes with cartoon (toon) materials.
 import * as THREE from 'three';
