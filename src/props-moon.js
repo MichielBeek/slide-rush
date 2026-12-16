@@ -1,3 +1,5 @@
+// Objects in the Moon world.
+//
 // Moon world: grey craters, glowing crystals, rockets, a lunar lander, hopping aliens and the Earth in the sky.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
