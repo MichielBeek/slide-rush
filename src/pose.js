@@ -1,3 +1,5 @@
+// Puts Dad and Emmy in a pose, with bending knees and elbows.
+//
 // Puts Papa or Emmy in a pose. Used by the menu moves, the start shows, the title screen and the sled.
 // Feet and hands can be told where to go: the knees and elbows then bend by themselves
 // (this is called IK, "inverse kinematics").
