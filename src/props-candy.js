@@ -1,3 +1,5 @@
+// Objects in the Candy Land world.
+//
 // Candy Land world: frosting hills, lollipops, gumdrops, gingerbread, donuts and sticky syrup.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
