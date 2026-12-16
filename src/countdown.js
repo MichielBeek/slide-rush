@@ -1,3 +1,5 @@
+// The 3, 2, 1, GO! before a ride.
+//
 // The big 3, 2, 1, GO! before a ride: thick glossy 3D letters, a light burst, a shockwave and flying gems.
 // The letters are drawn as SVG (so they're razor sharp on every screen); style.css makes them move.
 
