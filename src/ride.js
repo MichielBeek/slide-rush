@@ -1,3 +1,5 @@
+// The ride itself: track, game modes and rules.
+//
 // The ride: an endless, winding, hilly track in one of the worlds.
 // Modes: 'solo' (one rider), 'duo' (two sleds, one camera), 'together' (one big sled).
 import * as THREE from 'three';
