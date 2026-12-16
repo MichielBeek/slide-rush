@@ -1,3 +1,5 @@
+// Final picture: glow, sunbeams and speed blur.
+//
 // From 3D scene to finished picture. First the scene is drawn (with its cartoon outlines) onto an invisible
 // canvas that can store extra-bright colors. Then a few finishing steps make it look like a film:
 //   - glow ("bloom"): bright things shine over their edges
