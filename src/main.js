@@ -1,3 +1,5 @@
+// The menu, and starting a ride.
+//
 // Menu (mode, world, sled and riders) and switching to the ride.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
