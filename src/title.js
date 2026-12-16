@@ -1,3 +1,5 @@
+// Title screen and opening show.
+//
 // The opening of the game: a title screen that waits for a key, and then a show of less than 5 seconds.
 // Papa and Emmy race down the mountain, fly off a ramp, somersault in slow motion and land right in front of you.
 import * as THREE from 'three';
