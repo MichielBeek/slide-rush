@@ -1,3 +1,5 @@
+// Time of day, light and color mood.
+//
 // The mood of the light: what time of day it is, the colors of the sky, the sun, the haze...
 // Every material, the sky and the final picture read these numbers, so one change here recolors the whole world.
 // On the mountain the mood changes while you ride: from day to golden hour, to a night full of northern lights,
