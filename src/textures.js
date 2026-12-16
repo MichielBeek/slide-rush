@@ -1,3 +1,5 @@
+// Ground and track patterns for each world.
+//
 // Ground and track textures for the worlds, with several layers of detail each
 // (big shapes, then smaller marks, then tiny grains). The colors are light,
 // because each world tints them (the track color and the low/high ground colors).
