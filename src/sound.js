@@ -1,3 +1,5 @@
+// Music and sound effects.
+//
 // All sounds and music in Slide Rush are made in code with the browser's Web Audio API,
 // so there are no sound files to download. Browsers only allow sound after the first
 // click or key press, so the engine starts itself then.
