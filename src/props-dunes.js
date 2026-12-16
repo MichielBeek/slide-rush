@@ -1,3 +1,5 @@
+// Objects in the Sand Dunes world.
+//
 // Sand Dunes world: palms, cacti, sandcastles, camels, tumbleweeds and quicksand.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
