@@ -1,3 +1,5 @@
+// The short show before every ride.
+//
 // The little show before every ride: Papa and Emmy greet you, climb on the sled,
 // and the camera swings around behind them. There are ten versions.
 import * as THREE from 'three';
