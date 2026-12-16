@@ -1,3 +1,5 @@
+// The deep valley far below the mountain.
+//
 // The deep valley far below, seen beyond the end of the slope. This is what makes
 // it look like you are high up on a steep mountain: you look DOWN on the land.
 import * as THREE from 'three';
