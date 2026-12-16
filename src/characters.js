@@ -1,3 +1,5 @@
+// Builds Dad and Emmy.
+//
 // Builds Dad and Emmy as cartoon characters (toon shading + outlines).
 // All sizes are in meters: Dad is 1.90 m tall, Emmy 1.20 m.
 import * as THREE from 'three';
