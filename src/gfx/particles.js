@@ -1,3 +1,5 @@
+// Powder snow, sparks, stars and confetti.
+//
 // Particles: puffs of powder snow, chunks, sparks, stars, confetti and streaks of wind.
 // They are all drawn in one go, as little pictures that always face you.
 import * as THREE from 'three';
