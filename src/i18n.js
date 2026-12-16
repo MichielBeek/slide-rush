@@ -1,3 +1,5 @@
+// All texts in Dutch and English.
+//
 // All player-facing text in two languages: Dutch (nl, the default) and English (en).
 // Use t('key') for a piece of text; {name} placeholders are filled in from the second argument.
 const LANG_KEY = 'slideRush.lang';
