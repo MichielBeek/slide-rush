@@ -1,3 +1,5 @@
+// Cracks in the track that you jump over.
+//
 // Cracks in the track that you have to jump over.
 //
 // How a crack is drawn (a little trick, because the track itself has no holes):
