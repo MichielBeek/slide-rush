@@ -1,3 +1,5 @@
+// The six worlds: sky, ground, weather and obstacles.
+//
 // The six worlds. Each one says how its sky, ground, weather, scenery and
 // obstacles look. The obstacle *roles* are the same everywhere (something tall,
 // something low you can jump, a wide thing, a thing that moves...), so the
