@@ -1,3 +1,5 @@
+// Sky with sun, clouds, stars and northern lights.
+//
 // The sky: a big dome around the camera with soft colors, a cartoon sun, drifting clouds,
 // and at night stars and northern lights. All of it is calculated, so it never gets blurry.
 import * as THREE from 'three';
