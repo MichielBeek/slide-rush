@@ -1,3 +1,5 @@
+// Dark cartoon outlines around everything.
+//
 // Draws a dark outline around everything, like a cartoon drawing: each thing is drawn a second time,
 // slightly fatter and inside out, so only a thin dark edge sticks out around it.
 // (Our own version: it can do painted meshes, swaying trees and forests, and lines get thinner far away.)
