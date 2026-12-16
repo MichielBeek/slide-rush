@@ -1,3 +1,5 @@
+// Objects in the Volcano world.
+//
 // Volcano world: dark rock, glowing lava cracks, basalt pillars, rolling boulders and lizards.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
