@@ -254,3 +254,45 @@ const BUILD = { snow: iceArch, dunes: templeGate, junk: scrapGantry, volcano: la
 export function buildArch(worldId, meters, width) {
   return (BUILD[worldId] || iceArch)(meters, width);
 }
+
+// ---------- see-through when you get close ----------
+// The top of an arch would block the view as you ride under it. So everything above the posts'
+// lower part fades away: each mesh gets a "ghost" copy of its material for as long as that lasts.
+const SOLID = 14 + 16, GONE = 14; // meters in front of the arch where the fading starts and ends
+const LEFT = 0.12;                // how much you still see of the top
+function ghostOf(material, fade, toArch) {
+  const ghost = material.clone();
+  ghost.transparent = true;
+  ghost.userData = { ...ghost.userData, outlineParameters: { visible: false } }; // an outline would stay dark
+  ghost.onBeforeCompile = (sh, renderer) => {
+    material.onBeforeCompile(sh, renderer);
+    sh.uniforms.uArchFade = fade;
+    sh.uniforms.uToArch = toArch;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform mat4 uToArch;\nvarying float vArchY;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvArchY = (uToArch * modelMatrix * vec4(transformed, 1.0)).y;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uArchFade;\nvarying float vArchY;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= mix(1.0, uArchFade, smoothstep(2.2, 3.4, vArchY));');
+  };
+  ghost.customProgramCacheKey = () => `arch|${material.customProgramCacheKey()}`;
+  return ghost;
+}
+/** Call every frame with the meters from the (last) rider to the arch. */
+export function fadeArch(arch, distance) {
+  const k = THREE.MathUtils.smoothstep(distance, GONE, SOLID);
+  let F = arch.userData.ghosts;
+  if (k >= 1 && !F) return;
+  if (!F) {
+    arch.updateWorldMatrix(true, true);
+    F = arch.userData.ghosts = { fade: { value: 1 }, toArch: { value: arch.matrixWorld.clone().invert() }, meshes: [] };
+    arch.traverse(o => { if (o.isMesh) F.meshes.push({ o, solid: o.material, ghost: ghostOf(o.material, F.fade, F.toArch) }); });
+  }
+  F.fade.value = THREE.MathUtils.lerp(LEFT, 1, k);
+  for (const m of F.meshes) m.o.material = k < 1 ? m.ghost : m.solid;
+}
+/** Give every mesh its own material back and free the copies (before the arch is removed). */
+export function disposeArchFade(arch) {
+  for (const m of arch.userData.ghosts?.meshes ?? []) { m.o.material = m.solid; m.ghost.dispose(); }
+  delete arch.userData.ghosts;
+}

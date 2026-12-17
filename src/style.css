@@ -697,23 +697,23 @@ body[data-world="moon"] #patch-warning { background: linear-gradient(180deg, #a9
 @keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
 
 /* Pop-ups: comic speech-bubble banners */
-#toasts { position: fixed; top: 22%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.6rem; pointer-events: none; z-index: 6; }
+#toasts { position: fixed; top: 7.2rem; left: 1.2rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; pointer-events: none; z-index: 6; }
 .toast {
-  position: relative; display: flex; flex-direction: column; align-items: center; padding: 0.55rem 1.8rem 0.6rem; border-radius: 1.4rem; text-align: center;
+  position: relative; display: flex; flex-direction: column; align-items: center; padding: 0.3rem 0.9rem 0.35rem; border-radius: 1rem; text-align: center;
   background: radial-gradient(rgba(255, 255, 255, 0.2) 0.1rem, transparent 0.11rem) 0 0 / 0.65rem 0.65rem, linear-gradient(180deg, var(--t1, #5f9bff), var(--t2, #7a4dff));
-  border: 0.24rem solid var(--ink); box-shadow: 0 0.45rem 0 var(--ink), var(--bevel);
-  animation: toast-in 0.6s cubic-bezier(0.2, 1.7, 0.4, 1), toast-out 0.45s ease-in 2.1s forwards;
+  border: 0.18rem solid var(--ink); box-shadow: 0 0.28rem 0 var(--ink), var(--bevel);
+  animation: toast-in 0.45s cubic-bezier(0.2, 1.7, 0.4, 1), toast-out 0.4s ease-in 1.7s forwards;
 }
-.toast small { font: 400 0.8rem var(--label); color: var(--yellow); text-shadow: 0 0.1rem 0 var(--ink); }
-.toast b { font: 400 3.4rem/1 var(--title); color: #fff; text-shadow: var(--outline-text); padding-top: 0.2rem; }
+.toast small { font: 400 0.62rem var(--label); color: var(--yellow); text-shadow: 0 0.1rem 0 var(--ink); }
+.toast b { font: 400 1.6rem/1 var(--title); color: #fff; text-shadow: var(--outline-text); padding-top: 0.2rem; }
 .toast.record { --t1: #ffd23f; --t2: #ff8a1f; }
 .toast.record small { color: #fff; }
 .toast.level { --t1: #4ee887; --t2: #13a8d8; }
 .toast.shield { --t1: #a07bff; --t2: #2f7bff; }
 .toast.timeup { --t1: #ff7a6b; --t2: #e3203a; }
 .toast.gift { --t1: #ff86c4; --t2: #ff3b8a; }
-@keyframes toast-in { from { transform: translateY(-2rem) scale(0.4) rotate(-12deg); opacity: 0; } }
-@keyframes toast-out { to { transform: translateY(-1.5rem) scale(0.8) rotate(6deg); opacity: 0; } }
+@keyframes toast-in { from { transform: translateX(-3rem) scale(0.6) rotate(-8deg); opacity: 0; } }
+@keyframes toast-out { to { transform: translateX(-2rem) scale(0.8) rotate(-4deg); opacity: 0; } }
 
 
 /* Confetti */

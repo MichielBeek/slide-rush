@@ -6,7 +6,7 @@ import { toon } from './toon.js';
 import { buildDistanceSign, buildGift, buildHeart } from './props.js';
 import { createIntro } from './intro.js';
 import { applyPose, lerp, SIT_ARMS } from './pose.js';
-import { buildArch } from './arches.js';
+import { buildArch, fadeArch, disposeArchFade } from './arches.js';
 import { worldById, makeMover } from './worlds.js';
 import { sledById } from './sleds.js';
 import { buildCrack, buildWarningFlag } from './cracks.js';
@@ -169,6 +169,7 @@ const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 // Free the memory of one-off objects (signs, arches and ice are built new each time;
 // everything else is a copy that shares its shapes with a prototype)
 function disposeOwn(obj) {
+  disposeArchFade(obj);
   obj.traverse(o => {
     if (!o.isMesh) return;
     o.geometry.dispose();
@@ -448,6 +449,7 @@ export function createRide({
     if (isMilestone(m)) {
       const arch = buildArch(W.id, m, HALF_WIDTH * 2 + 2.6);
       arch.userData.own = true;
+      arch.userData.arch = true; // fades away as you get close
       arch.rotation.y = yaw;
       addDecor(arch, cx, z, 0.1);
     } else {
@@ -1585,6 +1587,7 @@ export function createRide({
     updateShaking(dt);
     parts.update(dt);
 
+    for (const o of decor) if (o.userData.arch) fadeArch(o, bz - o.position.z);
     placeCamera(dt);
     weather.update(dt, camera, time);
     clouds.position.set(camera.position.x, camera.position.y - 60, camera.position.z);
