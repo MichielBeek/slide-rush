@@ -368,6 +368,20 @@ body[data-mode="together"] .front-pick { display: flex; }
 .front-btn.dad.selected { background: var(--dad); }
 .front-btn.emmy.selected { background: var(--emmy); }
 
+/* Easy, Medium, Hard: just above the start button */
+.diff-pick { display: flex; gap: 0.4rem; flex: none; }
+.diff-btn {
+  flex: 1; min-width: 0; white-space: nowrap; cursor: pointer;
+  font: 400 1rem/1 var(--title); letter-spacing: 0.02em; color: var(--ink-soft); background: #e9e2f5;
+  padding: 0.55rem 0.3rem 0.4rem; border-radius: 999px; border: 0.16rem solid var(--ink); box-shadow: 0 0.2rem 0 var(--ink);
+  transition: transform 0.12s;
+}
+.diff-btn:hover { transform: translateY(-0.1rem); }
+.diff-btn.selected { color: #fff; text-shadow: var(--outline-thin); }
+.diff-btn[data-diff="easy"].selected { background: #2fbf71; }
+.diff-btn[data-diff="medium"].selected { background: #ff9a1f; }
+.diff-btn[data-diff="hard"].selected { background: #e0194f; }
+
 .cards { display: grid; gap: 0.75rem; perspective: 900px; min-height: 0; }
 .card {
   --accent: var(--dad); --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 0%;

@@ -6,6 +6,7 @@ export let lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'nl';
 const STR = {
   en: {
     pressStart: 'Press any key to start', fullTitle: 'Full screen on/off', gfxTitle: 'Graphics', gfx_high: 'High', gfx_normal: 'Normal', settingsTitle: 'Settings', setSfx: 'Sound effects', setMusic: 'Music', setLang: 'Language',
+    difficulty: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard',
     single: 'Single', duo: 'Duo', together: 'Together',
     world: 'World', sled: 'Sled', gifts: 'gifts', gameMode: 'Game mode',
     sfxTitle: 'Sound effects on/off', musicTitle: 'Music on/off', langTitle: 'Taal: Nederlands', walletTitle: 'Gifts collected in all your rides',
@@ -32,6 +33,7 @@ const STR = {
   },
   nl: {
     pressStart: 'Druk op een toets om te beginnen', fullTitle: 'Volledig scherm aan/uit', gfxTitle: 'Beeld', gfx_high: 'Hoog', gfx_normal: 'Normaal', settingsTitle: 'Instellingen', setSfx: 'Geluid', setMusic: 'Muziek', setLang: 'Taal',
+    difficulty: 'Moeilijkheid', easy: 'Makkelijk', medium: 'Gemiddeld', hard: 'Moeilijk',
     single: 'Solo', duo: 'Duo', together: 'Samen',
     world: 'Wereld', sled: 'Slee', gifts: 'cadeaus', gameMode: 'Spelmodus',
     sfxTitle: 'Geluidseffecten aan/uit', musicTitle: 'Muziek aan/uit', langTitle: 'Language: English', walletTitle: 'Cadeaus verzameld in al je ritten',

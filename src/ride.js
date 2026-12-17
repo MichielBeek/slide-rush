@@ -140,6 +140,14 @@ export function groundHeight(x, z) {
 export function cruiseSpeed(d) {
   return 11.5 + 21 * (1 - Math.exp(-d / 1600)) + d / 450;
 }
+// Difficulty: `speed` scales how fast the sled goes, `growth` how quickly it speeds up over distance,
+// `hearts` how many extra lives lie on the track. Hard is the game as it was first made.
+export const DIFFICULTIES = {
+  easy: { speed: 0.8, growth: 0.35, hearts: 2 },
+  medium: { speed: 0.9, growth: 0.6, hearts: 1.5 },
+  hard: { speed: 1, growth: 1, hearts: 1 },
+};
+const MAX_HEARTS = 3; // Solo and Together: the most lives you can have at once
 // A new "level" every 200 m: shown in the interface
 export const LEVEL_EVERY = 200;
 export const levelAt = d => 1 + Math.floor(Math.max(0, d) / LEVEL_EVERY);
@@ -187,8 +195,12 @@ function sit(rider, spread = 0) {
  */
 export function createRide({
   mode = 'solo', riderId = 'dad', worldId = 'snow', sleds = {}, names = {}, colors = {}, front = 'emmy',
-  onGameOver, onCountdown, onEvent, onIntro, introAct, gfx = null,
+  onGameOver, onCountdown, onEvent, onIntro, introAct, gfx = null, difficulty = 'hard',
 }) {
+  const level = DIFFICULTIES[difficulty] ?? DIFFICULTIES.hard;
+  const cruise = d => cruiseSpeed(d * level.growth) * level.speed;
+  // Duo always has hearts; Solo and Together only when the difficulty adds them
+  const hasHearts = mode === 'duo' || level.hearts > 1;
   const Q = gfx?.quality ?? QUALITY.high; // how fancy the graphics may be
   const W = worldById(worldId);
   TERRAIN = W.terrain;
@@ -567,7 +579,7 @@ export function createRide({
     let reach = Infinity;
     for (const pl of players) {
       const air = 2 * pl.cfg.jump * pl.mods.jump / G;
-      reach = Math.min(reach, air * cruiseSpeed(d) * pl.cfg.topSpeed * pl.mods.speed);
+      reach = Math.min(reach, air * cruise(d) * pl.cfg.topSpeed * pl.mods.speed);
     }
     return reach;
   }
@@ -683,8 +695,8 @@ export function createRide({
       }
     }
   }
-  // Hearts: an extra life in Duo, now and then
-  let nextHeartD = rand(65, 110);
+  // Hearts: an extra life, now and then
+  let nextHeartD = rand(65, 110) / level.hearts;
   function spawnHeart(d) {
     const z = -d;
     if (cracks.some(c => z < c.near + 5 && z > c.far - 5)) return false;
@@ -712,6 +724,7 @@ export function createRide({
     if (!heart) confetti(gp.x, gp.y, gp.z, 10, 4);
     if (g.userData.kind === 'heart') {
       if (isOver()) return; // too late!
+      if (mode !== 'duo' && lives >= MAX_HEARTS) return;
       lives++;
       onEvent?.('heart', { by: pl.id, lives });
       return;
@@ -951,7 +964,7 @@ export function createRide({
   window.addEventListener('pointerdown', onSkipClick);
 
   let lives = mode === 'duo' ? DUO_LIVES : 1;
-  const maxLives = lives;
+  const maxLives = hasHearts ? MAX_HEARTS : lives; // above 1: the screen shows a life counter
 
   // ---------- keyboard ----------
   const keys = new Set();
@@ -990,7 +1003,7 @@ export function createRide({
   const pace = Math.min(...players.map(p => p.cfg.topSpeed * p.mods.speed));
   function legTime(from) {
     let t = from === 0 ? 1.5 : 0; // getting up to speed
-    for (let d = from; d < from + CHECKPOINT_EVERY; d += 10) t += 10 / (cruiseSpeed(d) * pace);
+    for (let d = from; d < from + CHECKPOINT_EVERY; d += 10) t += 10 / (cruise(d) * pace);
     return Math.ceil(Math.max(t * 1.25, t + 3));
   }
   let nextCheckpoint = CHECKPOINT_EVERY;
@@ -1071,11 +1084,11 @@ export function createRide({
     onEvent?.('bounce', { by: pl.id });
   }
 
-  // Duo: a crashed rider comes back next to the other one
+  // A crashed rider comes back: in Duo next to the other one, otherwise on the spot
   function respawn(pl) {
     const other = players.find(o => o !== pl && !o.crashed);
-    const anchor = other || pl;
-    pl.z = anchor.z + (other ? 1.0 : 0);
+    // fell into a crack with nobody to go back to? Then start again on the far side of it
+    pl.z = other ? other.z + 1.0 : pl.pit ? pl.pit.farZ - 2 : pl.z;
     const cx = trackCenter(pl.z);
     pl.x = other ? cx + (other.x > cx ? -1.8 : 1.8) : cx;
     pl.speed = other ? other.speed : 8;
@@ -1110,7 +1123,7 @@ export function createRide({
     }
     while (-nextSignM > frontZ - 170) { spawnSign(nextSignM); nextSignM += 50; }
     while (nextGiftZ > frontZ - 120) { spawnGifts(nextGiftZ); nextGiftZ -= rand(23, 28); }
-    while (mode === 'duo' && nextHeartD < d + 115) nextHeartD += spawnHeart(nextHeartD) ? rand(110, 180) : 6;
+    while (hasHearts && nextHeartD < d + 115) nextHeartD += spawnHeart(nextHeartD) ? rand(110, 180) / level.hearts : 6;
     // Scenery never moves: work out its place once, instead of every frame (saves a lot of time)
     for (let i = decor.length - 1; i >= 0 && !decor[i].userData.frozen; i--) {
       decor[i].userData.frozen = true;
@@ -1180,7 +1193,7 @@ export function createRide({
 
     // Speed: keeps going up the further you get. Faster / brake keys.
     const boost = held(k.fast), brake = held(k.brake);
-    const base = cruiseSpeed(d) * c.topSpeed * m.speed * slow;
+    const base = cruise(d) * c.topSpeed * m.speed * slow;
     const target = Math.max(5, base + (boost ? 6 : 0) - (brake ? 8 : 0) + bias);
     pl.speed += (target - pl.speed) * Math.min(1, dt * (brake || slow < 1 ? 2.5 : pl.speed < 4 ? 3 : 1.1));
     const onIce = slip < 1;

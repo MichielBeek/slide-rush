@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import { createDad, createEmmy } from './characters.js';
 import { toon } from './toon.js';
-import { createRide, nextMilestone, previousMilestone, LEVEL_EVERY, SLED_SIZES } from './ride.js';
+import { createRide, nextMilestone, previousMilestone, LEVEL_EVERY, SLED_SIZES, DIFFICULTIES } from './ride.js';
 import { createNameplate, PLATE_FONT } from './nameplate.js';
 import { WORLD_LIST, worldById } from './worlds.js';
 import { createPipeline, QUALITY } from './gfx/pipeline.js';
@@ -289,16 +289,17 @@ let selectedRider = prefs.rider;
 let worldId = 'snow'; // the game always opens with the snow world
 let frontRider = prefs.front === 'dad' ? 'dad' : 'emmy'; // Together: who sits in front
 let duoTarget = 'dad'; // in Duo: whose sled the picker changes
+let difficulty = 'medium'; // the game always opens on Medium
 const savePrefs = () => save(PREFS_KEY, { world: worldId, mode, rider: selectedRider, front: frontRider });
 
 // Best distance: per world, and per solo rider or team mode
-const bestKey = () => {
-  const base = mode === 'solo' ? selectedRider : mode;
-  return worldId === 'snow' ? base : `${worldId}.${base}`;
-};
-const bestFor = (w, who) => best[w === 'snow' ? who : `${w}.${who}`] || 0;
-const giftKey = () => `${worldId}.${mode === 'solo' ? selectedRider : mode}`;
-const giftBestFor = (w, who) => giftBest[`${w}.${who}`] || 0;
+// Every difficulty has its own records. Hard has no prefix, so records from before count as Hard.
+const levelPrefix = () => (difficulty === 'hard' ? '' : `${difficulty}:`);
+const distKey = (w, who) => levelPrefix() + (w === 'snow' ? who : `${w}.${who}`);
+const bestKey = () => distKey(worldId, mode === 'solo' ? selectedRider : mode);
+const bestFor = (w, who) => best[distKey(w, who)] || 0;
+const giftKey = () => `${levelPrefix()}${worldId}.${mode === 'solo' ? selectedRider : mode}`;
+const giftBestFor = (w, who) => giftBest[`${levelPrefix()}${w}.${who}`] || 0;
 
 // ---------- sled pictures: each sled is drawn once in 3D and saved as a small image ----------
 const sledThumbs = (() => {
@@ -484,6 +485,17 @@ document.querySelectorAll('.front-btn').forEach(b => b.addEventListener('click',
   refreshFront();
   refreshCards();
 }));
+// Easy, Medium or Hard (the records on the screen change with it)
+function setDifficulty(d) {
+  difficulty = DIFFICULTIES[d] ? d : 'medium';
+  document.querySelectorAll('.diff-btn').forEach(b => {
+    b.classList.toggle('selected', b.dataset.diff === difficulty);
+    b.setAttribute('aria-pressed', b.dataset.diff === difficulty);
+  });
+  refreshCards();
+  refreshWorldTiles();
+}
+document.querySelectorAll('.diff-btn').forEach(b => b.addEventListener('click', () => { sound.play('select'); setDifficulty(b.dataset.diff); }));
 function setMode(m) {
   mode = m;
   savePrefs();
@@ -788,6 +800,7 @@ function startRide() {
     riderId: selectedRider,
     front: frontRider,
     worldId,
+    difficulty,
     introAct: window.slideRush?.introAct, // for testing: which start show
     sleds: { ...sledChoice },
     names: { dad: nameOf('dad'), emmy: nameOf('emmy') },
@@ -928,7 +941,7 @@ function showLanguage() {
 $('toggle-lang').addEventListener('click', () => { sound.play('click'); setLang(lang === 'nl' ? 'en' : 'nl'); showLanguage(); });
 applyStatic();
 $('lang-code').textContent = lang.toUpperCase();
-const PRESSABLE = '.btn, #start, .mode, .tab, .world-tile, .sled-tile, .card, .for-chip, .round-btn, .set-row';
+const PRESSABLE = '.btn, #start, .mode, .tab, .world-tile, .sled-tile, .card, .for-chip, .diff-btn, .round-btn, .set-row';
 document.addEventListener('pointerover', e => {
   const el = e.target.closest?.(PRESSABLE);
   if (el && !el.contains(e.relatedTarget)) sound.play('hover');
@@ -1250,4 +1263,4 @@ function debugStep(n = 1, dt = 1 / 60) {
   for (let i = 0; i < n; i++) { if (ride) { if (!paused) ride.update(dt); updateHud(dt); } }
   if (ride) drawRide(dt); else gfx.render(scene, camera, { dt, dof: menuDof() });
 }
-window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, get title() { return title; }, idlers, setPaused, setMode, setWorld, setTab, step: debugStep, renderer, gfx, env };
+window.slideRush = { scene, camera, controls, characters, get ride() { return ride; }, get title() { return title; }, idlers, setPaused, setMode, setWorld, setTab, setDifficulty, step: debugStep, renderer, gfx, env };
