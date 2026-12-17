@@ -332,6 +332,7 @@ kbd {
   display: flex; flex-direction: column; align-items: center; line-height: 1.1;
 }
 .surf small { font: 400 0.55rem var(--label); color: var(--ink-soft); }
+.surf .stars { white-space: nowrap; margin-top: 0.3rem; }
 .surf i { font-style: normal; color: rgba(27, 18, 56, 0.18); }
 .surf.here { background: color-mix(in srgb, var(--accent-world) 22%, #fff); border-color: var(--ink); box-shadow: 0 0.18rem 0 var(--ink); }
 .ability-badge {

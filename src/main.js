@@ -588,7 +588,7 @@ function setWorld(id) {
 }
 
 // ---------- sled picker ----------
-const STAR = n => `${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i>`;
+const STAR = n => `<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span>`; // one line: the column layout would split them
 const SURFACE_ICON = { snow: '❄️', sand: '🏜️', junk: '⚙️' };
 const SURFACE_NAME = { get snow() { return t('smooth'); }, get sand() { return t('soft'); }, get junk() { return t('rough'); } };
 const sledTarget = () => (mode === 'together' ? 'together' : mode === 'solo' ? selectedRider : duoTarget);
