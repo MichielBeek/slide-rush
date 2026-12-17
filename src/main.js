@@ -348,7 +348,7 @@ function showSledPreviews() {
     if (previews[who]) continue;
     const def = sledById(sledChoice[who]);
     const group = new THREE.Group();
-    const m = def.build(SLED_SIZES[who]);
+    const m = def.build(SLED_SIZES[mode === 'duo' ? 'dad' : who]); // Duo: two sleds of the same size
     m.scale.setScalar(0.78); // a bit smaller, so it does not hide the riders
     m.traverse(o => { if (o.isMesh) o.castShadow = true; });
     group.add(m);

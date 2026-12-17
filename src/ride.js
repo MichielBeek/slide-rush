@@ -62,6 +62,9 @@ const RIDERS = {
 // Sled sizes for each setup (the menu uses these for its 3D preview)
 export const SLED_SIZES = { dad: RIDERS.dad.sled, emmy: RIDERS.emmy.sled, together: RIDERS.together.sled };
 
+// In Duo both sleds are the same size (Papa's), so Emmy sits a bit further back on hers
+const DUO_EMMY = { ...RIDERS.emmy, sled: RIDERS.dad.sled, seatZ: 0.36 };
+
 // Which keys control which sled in each mode
 const KEYS = {
   solo: { left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], fast: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], jump: ['Space', 'Numpad0', 'ControlRight'] },
@@ -923,7 +926,7 @@ export function createRide({
   const c0 = trackCenter(0);
   if (mode === 'duo') {
     players.push(makePlayer('dad', RIDERS.dad, KEYS.p1, [{ who: 'dad', create: createDad, seatZ: RIDERS.dad.seatZ }], c0 - 1.8));
-    players.push(makePlayer('emmy', RIDERS.emmy, KEYS.p2, [{ who: 'emmy', create: createEmmy, seatZ: RIDERS.emmy.seatZ }], c0 + 1.8));
+    players.push(makePlayer('emmy', DUO_EMMY, KEYS.p2, [{ who: 'emmy', create: createEmmy, seatZ: DUO_EMMY.seatZ }], c0 + 1.8));
   } else if (mode === 'together') {
     players.push(makePlayer('together', RIDERS.together, togetherKeys(front), front === 'dad' ? [
       { who: 'emmy', create: createEmmy, seatZ: 0.8, spread: 0.45 },                // Emmy in the back
