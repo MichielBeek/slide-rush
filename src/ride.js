@@ -147,6 +147,8 @@ export const DIFFICULTIES = {
   medium: { speed: 0.9, growth: 0.6, hearts: 1.5 },
   hard: { speed: 1, growth: 1, hearts: 1 },
 };
+const RAMP_BOOST = 0.65; // pressing jump on a ramp adds this much of a normal jump to the take-off
+const LATE_JUMP = 0.2;   // ...and it still counts this many seconds after leaving the ramp
 const MAX_HEARTS = 3; // Solo and Together: the most lives you can have at once
 // A new "level" every 200 m: shown in the interface
 export const LEVEL_EVERY = 200;
@@ -492,8 +494,11 @@ export function createRide({
         else Object.assign(o, { amp: rand(1.4, 2), freq: rand(1, 1.5), ampZ: rand(1.5, 2.5) });            // in circles
         return o;
       }
-      case 'kicker': return { ...O.kicker(), launch: speed => 4.5 + speed * 0.05 };
-      case 'ramp': return { ...O.ramp(), launch: speed => 7 + speed * 0.08 };
+      case 'kicker': { // a pile of snow (you leave from its top) or, on the Scrapyard, a plank (from its end)
+        const plank = W.id === 'junk';
+        return { ...O.kicker(), top: plank ? 0.3 : 0.45, end: plank ? 1 : 0, launch: speed => 4.5 + speed * 0.05 };
+      }
+      case 'ramp': return { ...O.ramp(), top: 0.65, end: 1.5, launch: speed => 7 + speed * 0.08 };
       case 'patch': { const o = O.patch(x, z, groundHeight); o.mesh.userData.own = true; return { ...o, patch: true }; }
       case 'rock': { const o = O.rock(); o.mesh.rotation.y = Math.random() * Math.PI; return o; }
       default: return O[type]();
@@ -920,7 +925,7 @@ export function createRide({
       mods: { speed: sledDef.speed * (sledDef.surface[W.surface] ?? 1), steer: sledDef.steer, jump: sledDef.jump },
       ability: sledDef.ability, shield: sledDef.ability === 'shield',
       x: startX, z: 0, alt: 0, vy: 0, groundVy: 0, y: 0, speed: 0, vx: 0, lean: 0,
-      airborne: false, crashed: false, crashTime: 0, squash: 0, invuln: 0, jumpQueued: 0, pit: null,
+      airborne: false, crashed: false, crashTime: 0, squash: 0, invuln: 0, jumpQueued: 0, pit: null, ramp: null, boost: false, late: 0,
     };
     pl.trail = makeTrail(cfg.sled.width);
     resetRiders(pl);
@@ -1048,6 +1053,8 @@ export function createRide({
     pl.crashed = true;
     pl.crashTime = 0;
     pl.pit = pit;
+    pl.ramp = null;
+    pl.late = 0;
     lives = Math.max(0, lives - 1);
     if (lives === 0) finalDistance = Math.floor(-Math.min(...players.map(p => p.z)));
     shake = 0.5;
@@ -1214,7 +1221,7 @@ export function createRide({
     const gh = groundHeight(pl.x, pl.z);
     const ahead = groundHeight(pl.x + pl.vx * 0.05, pl.z - pl.speed * 0.05);
     const gvy = (ahead - gh) / 0.05;
-    if (!pl.airborne) {
+    if (!pl.airborne && !pl.ramp) {
       // Over a sharp hilltop the snow drops away faster than gravity: you fly a bit!
       if (pl.speed > 12 && (gvy - pl.groundVy) / Math.max(dt, 0.001) < -G * 1.1) {
         pl.airborne = true;
@@ -1225,9 +1232,19 @@ export function createRide({
       }
     }
     pl.groundVy = gvy;
+    slideUpRamp(pl, gh, dt);
 
     // Jump
     pl.hop = Math.max(0, (pl.hop || 0) - dt);
+    pl.late = Math.max(0, (pl.late || 0) - dt);
+    if (pl.jumpQueued > 0 && pl.ramp) { // on a ramp: saved for the take-off at the end
+      pl.boost = true;
+      pl.jumpQueued = 0;
+    } else if (pl.jumpQueued > 0 && pl.late > 0) { // pressed just after the end: still counts
+      pl.late = 0;
+      pl.jumpQueued = 0;
+      boostJump(pl);
+    }
     if (pl.jumpQueued > 0 && (!pl.airborne || pl.hop > 0)) {
       pl.hop = 0;
       pl.vy = THREE.MathUtils.clamp(gvy, 0, 3) + c.jump * m.jump;
@@ -1245,7 +1262,7 @@ export function createRide({
       if (pl.alt <= gh) {
         const hit = Math.min(1, -pl.vy / 12);
         onEvent?.('land', { by: pl.id, hard: hit });
-        pl.alt = gh; pl.vy = 0; pl.airborne = false; pl.squash = 0.25;
+        pl.alt = gh; pl.vy = 0; pl.airborne = false; pl.late = 0; pl.squash = 0.25;
         landed(pl, hit);
         if (pl.jumpQueued > 0) { // jump pressed just before landing: bounce right off again
           pl.vy = THREE.MathUtils.clamp(gvy, 0, 3) + c.jump * m.jump; pl.airborne = true; pl.alt += 0.01; pl.jumpQueued = 0;
@@ -1263,12 +1280,7 @@ export function createRide({
       const dz = o.z - pl.z;
       if (Math.abs(dz) > 4) continue;
       const dx = o.x - pl.x;
-      if (o.launch) { // ramp or snow kicker
-        if (!pl.airborne && Math.abs(dx) < o.hw && Math.abs(dz) < o.hd) {
-          pl.vy = o.launch(pl.speed); pl.airborne = true; pl.alt += 0.05;
-          onEvent?.('launch', { by: pl.id });
-          emitSpray(pl, 20, 1.5);
-        }
+      if (o.launch) { // ramp or snow kicker: see slideUpRamp
       } else if (o.patch) {
         // handled above
       } else if (pl.y < o.h && o !== pl.bouncedOn) {
@@ -1304,6 +1316,40 @@ export function createRide({
 
     if (!pl.airborne) slideSpray(pl, dt);
     topSpeed = Math.max(topSpeed, pl.speed);
+  }
+
+  // Ramps and snow piles: you slide up them and take off at the far end
+  function slideUpRamp(pl, gh, dt) {
+    const onIt = o => Math.abs(o.x - pl.x) < o.hw && pl.z <= o.z + o.hd;
+    if (!pl.ramp && !pl.airborne) {
+      pl.ramp = obstacles.find(o => o.launch && onIt(o) && pl.z > o.z - o.end) ?? null;
+      pl.boost = false;
+    }
+    const o = pl.ramp;
+    if (!o) return;
+    const length = o.hd + o.end, along = (o.z + o.hd - pl.z) / length; // 0 = the start, 1 = the take-off
+    if (along >= 1) {
+      pl.ramp = null;
+      pl.alt = gh + o.top;
+      pl.vy = o.launch(pl.speed);
+      pl.airborne = true;
+      onEvent?.('launch', { by: pl.id });
+      emitSpray(pl, 20, 1.5);
+      if (pl.boost || pl.jumpQueued > 0) { pl.jumpQueued = 0; boostJump(pl); }
+      else pl.late = LATE_JUMP;
+    } else if (!onIt(o)) { // steered off the side
+      pl.ramp = null;
+      pl.airborne = true;
+      pl.vy = 0;
+    } else {
+      pl.alt = gh + o.top * along;
+    }
+  }
+  function boostJump(pl) {
+    pl.vy += pl.cfg.jump * pl.mods.jump * RAMP_BOOST;
+    jumps++;
+    ring(pl.x, pl.alt + 0.2, pl.z, 0xffd23f, 0.6);
+    onEvent?.('jump', { by: pl.id });
   }
 
   function stepCrashed(pl, dt) {
@@ -1405,7 +1451,8 @@ export function createRide({
     pl.sledGroup.rotation.z += (lean - pl.sledGroup.rotation.z) * Math.min(1, dt * 8);
     const pitch = pl.airborne
       ? THREE.MathUtils.clamp(pl.vy * 0.03, -0.25, 0.25)
-      : Math.atan(pl.groundVy / Math.max(6, pl.speed)) * 0.8; // follow the hills
+      : Math.atan(pl.groundVy / Math.max(6, pl.speed)) * 0.8 // follow the hills
+        + (pl.ramp ? Math.atan(pl.ramp.top / (pl.ramp.hd + pl.ramp.end)) : 0); // nose up on a ramp
     pl.sledGroup.rotation.x += (pitch - pl.sledGroup.rotation.x) * Math.min(1, dt * 12);
     pl.squash = Math.max(0, pl.squash - dt);
     // animal sleds nod their heads as they go
