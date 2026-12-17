@@ -180,6 +180,15 @@ function makeChest(body, parts, waistY) {
   return chest;
 }
 
+// The hips: the bottom of a flattened ball (r wide, halfH = half its height, around y = cy) up to `cut`,
+// and from there a narrower top. The top is hidden inside the clothes above and must stay inside them
+// when the chest leans, or it shows through as a stripe.
+function hipsProfile(r, halfH, cy, cut, top) {
+  const end = Math.acos((cy - cut) / halfH), lower = [];
+  for (let i = 0; i <= 8; i++) { const a = end * i / 8; lower.push([Math.max(0.001, r * Math.sin(a)), cy - halfH * Math.cos(a)]); }
+  return [...lower, ...top];
+}
+
 // All the joints by name, for posing (L = x below zero)
 function jointNames(arms, legs) {
   const out = {};
@@ -265,10 +274,12 @@ export function createDad() {
     L.put('knee', part(new THREE.TorusGeometry(0.088, 0.03, 20, 48), sweatDark, { pos: [x, 0.17, 0], rot: [Math.PI / 2, 0, 0] }));
     L.put('knee', part(new THREE.TorusGeometry(0.095, 0.021, 20, 48), sweat, { pos: [x, 0.245, 0], rot: [Math.PI / 2, 0, 0] }));
   });
-  body.add(part(sphere(0.245), sweat, { pos: [0, 0.95, 0], scale: [1, 0.5, 0.7] })); // hips
+  body.add(part(lathe(hipsProfile(0.245, 0.1225, 0.95, 0.9, [[0.222, 0.93], [0.205, 0.96], [0.17, 0.985], [0.001, 1]]), 48), sweat, { scale: [1, 1, 0.7] })); // hips
 
   // ----- Black hoodie hem peeking out below the vest -----
   body.add(part(new THREE.CylinderGeometry(0.236, 0.23, 0.08, 40), hoodie, { pos: [0, 0.94, 0], scale: [1.1, 1, 0.78] }));
+  // ...and it goes on inside the vest, so there is no hole when he leans back or sideways
+  body.add(part(new THREE.CylinderGeometry(0.2, 0.225, 0.12, 40), hoodie, { pos: [0, 1.01, 0], scale: [1.1, 1, 0.78] }));
 
   const firstUpper = body.children.length; // from here on it belongs to the chest
 
@@ -388,7 +399,7 @@ export function createEmmy() {
     L.put('knee', part(taper(0.056, 0.052, 0.135), jeans, { pos: [x, 0.2025, 0] }));
     L.put('knee', part(new THREE.TorusGeometry(0.052, 0.018, 20, 48), jeansCuff, { pos: [x, 0.105, 0], rot: [Math.PI / 2, 0, 0] }));
   });
-  body.add(part(sphere(0.135), jeans, { pos: [0, 0.475, 0], scale: [1, 0.55, 0.75] }));
+  body.add(part(lathe(hipsProfile(0.135, 0.07425, 0.475, 0.445, [[0.121, 0.456], [0.114, 0.47], [0.098, 0.49], [0.001, 0.5]]), 48), jeans, { scale: [1, 1, 0.75] })); // hips
 
   const firstUpper = body.children.length; // from here on it belongs to the chest
 
