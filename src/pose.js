@@ -27,7 +27,9 @@ function twoBone(to, pole, a, b, way, quat) {
   const bend = Math.PI - Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
   // how it lies before turning
   u1.set(0, -a - b * Math.cos(bend), -way * b * Math.sin(bend)).normalize();
-  v1.set(0, 0, way).addScaledVector(u1, -u1.z * way).normalize();
+  // square to that line, on the side of the middle joint. (This must not flip when a deeply bent
+  // arm brings the hand back above the elbow's height, or the arm snaps half a turn.)
+  v1.set(0, way * u1.z, -way * u1.y);
   // how it should lie
   u2.copy(to).normalize();
   v2.copy(pole).addScaledVector(u2, -pole.dot(u2));

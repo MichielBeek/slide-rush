@@ -8,7 +8,7 @@ import { toon } from './toon.js';
 import { buildDistanceSign, buildGift, buildHeart } from './props.js';
 import { createIntro } from './intro.js';
 import { applyPose, lerp, SIT_ARMS } from './pose.js';
-import { buildArch } from './arches.js';
+import { buildArch, fadeArch, disposeArchFade } from './arches.js';
 import { worldById, makeMover } from './worlds.js';
 import { sledById } from './sleds.js';
 import { buildCrack, buildWarningFlag } from './cracks.js';
@@ -63,6 +63,9 @@ const RIDERS = {
 
 // Sled sizes for each setup (the menu uses these for its 3D preview)
 export const SLED_SIZES = { dad: RIDERS.dad.sled, emmy: RIDERS.emmy.sled, together: RIDERS.together.sled };
+
+// In Duo both sleds are the same size (Papa's), so Emmy sits a bit further back on hers
+const DUO_EMMY = { ...RIDERS.emmy, sled: RIDERS.dad.sled, seatZ: 0.36 };
 
 // Which keys control which sled in each mode
 const KEYS = {
@@ -139,6 +142,16 @@ export function groundHeight(x, z) {
 export function cruiseSpeed(d) {
   return 11.5 + 21 * (1 - Math.exp(-d / 1600)) + d / 450;
 }
+// Difficulty: `speed` scales how fast the sled goes, `growth` how quickly it speeds up over distance,
+// `hearts` how many extra lives lie on the track. Hard is the game as it was first made.
+export const DIFFICULTIES = {
+  easy: { speed: 0.8, growth: 0.35, hearts: 2 },
+  medium: { speed: 0.9, growth: 0.6, hearts: 1.5 },
+  hard: { speed: 1, growth: 1, hearts: 1 },
+};
+const RAMP_BOOST = 0.65; // pressing jump on a ramp adds this much of a normal jump to the take-off
+const LATE_JUMP = 0.2;   // ...and it still counts this many seconds after leaving the ramp
+const MAX_HEARTS = 3; // Solo and Together: the most lives you can have at once
 // A new "level" every 200 m: shown in the interface
 export const LEVEL_EVERY = 200;
 export const levelAt = d => 1 + Math.floor(Math.max(0, d) / LEVEL_EVERY);
@@ -158,6 +171,7 @@ const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 // Free the memory of one-off objects (signs, arches and ice are built new each time;
 // everything else is a copy that shares its shapes with a prototype)
 function disposeOwn(obj) {
+  disposeArchFade(obj);
   obj.traverse(o => {
     if (!o.isMesh) return;
     o.geometry.dispose();
@@ -186,8 +200,12 @@ function sit(rider, spread = 0) {
  */
 export function createRide({
   mode = 'solo', riderId = 'dad', worldId = 'snow', sleds = {}, names = {}, colors = {}, front = 'emmy',
-  onGameOver, onCountdown, onEvent, onIntro, introAct, gfx = null,
+  onGameOver, onCountdown, onEvent, onIntro, introAct, gfx = null, difficulty = 'hard',
 }) {
+  const level = DIFFICULTIES[difficulty] ?? DIFFICULTIES.hard;
+  const cruise = d => cruiseSpeed(d * level.growth) * level.speed;
+  // Duo always has hearts; Solo and Together only when the difficulty adds them
+  const hasHearts = mode === 'duo' || level.hearts > 1;
   const Q = gfx?.quality ?? QUALITY.high; // how fancy the graphics may be
   const W = worldById(worldId);
   TERRAIN = W.terrain;
@@ -433,6 +451,7 @@ export function createRide({
     if (isMilestone(m)) {
       const arch = buildArch(W.id, m, HALF_WIDTH * 2 + 2.6);
       arch.userData.own = true;
+      arch.userData.arch = true; // fades away as you get close
       arch.rotation.y = yaw;
       addDecor(arch, cx, z, 0.1);
     } else {
@@ -479,8 +498,11 @@ export function createRide({
         else Object.assign(o, { amp: rand(1.4, 2), freq: rand(1, 1.5), ampZ: rand(1.5, 2.5) });            // in circles
         return o;
       }
-      case 'kicker': return { ...O.kicker(), launch: speed => 4.5 + speed * 0.05 };
-      case 'ramp': return { ...O.ramp(), launch: speed => 7 + speed * 0.08 };
+      case 'kicker': { // a pile of snow (you leave from its top) or, on the Scrapyard, a plank (from its end)
+        const plank = W.id === 'junk';
+        return { ...O.kicker(), top: plank ? 0.3 : 0.45, end: plank ? 1 : 0, launch: speed => 4.5 + speed * 0.05 };
+      }
+      case 'ramp': return { ...O.ramp(), top: 0.65, end: 1.5, launch: speed => 7 + speed * 0.08 };
       case 'patch': { const o = O.patch(x, z, groundHeight); o.mesh.userData.own = true; return { ...o, patch: true }; }
       case 'rock': { const o = O.rock(); o.mesh.rotation.y = Math.random() * Math.PI; return o; }
       default: return O[type]();
@@ -566,7 +588,7 @@ export function createRide({
     let reach = Infinity;
     for (const pl of players) {
       const air = 2 * pl.cfg.jump * pl.mods.jump / G;
-      reach = Math.min(reach, air * cruiseSpeed(d) * pl.cfg.topSpeed * pl.mods.speed);
+      reach = Math.min(reach, air * cruise(d) * pl.cfg.topSpeed * pl.mods.speed);
     }
     return reach;
   }
@@ -682,8 +704,8 @@ export function createRide({
       }
     }
   }
-  // Hearts: an extra life in Duo, now and then
-  let nextHeartD = rand(65, 110);
+  // Hearts: an extra life, now and then
+  let nextHeartD = rand(65, 110) / level.hearts;
   function spawnHeart(d) {
     const z = -d;
     if (cracks.some(c => z < c.near + 5 && z > c.far - 5)) return false;
@@ -711,6 +733,7 @@ export function createRide({
     if (!heart) confetti(gp.x, gp.y, gp.z, 10, 4);
     if (g.userData.kind === 'heart') {
       if (isOver()) return; // too late!
+      if (mode !== 'duo' && lives >= MAX_HEARTS) return;
       lives++;
       onEvent?.('heart', { by: pl.id, lives });
       return;
@@ -906,7 +929,7 @@ export function createRide({
       mods: { speed: sledDef.speed * (sledDef.surface[W.surface] ?? 1), steer: sledDef.steer, jump: sledDef.jump },
       ability: sledDef.ability, shield: sledDef.ability === 'shield',
       x: startX, z: 0, alt: 0, vy: 0, groundVy: 0, y: 0, speed: 0, vx: 0, lean: 0,
-      airborne: false, crashed: false, crashTime: 0, squash: 0, invuln: 0, jumpQueued: 0, pit: null,
+      airborne: false, crashed: false, crashTime: 0, squash: 0, invuln: 0, jumpQueued: 0, pit: null, ramp: null, boost: false, late: 0,
     };
     pl.trail = makeTrail(cfg.sled.width);
     resetRiders(pl);
@@ -925,7 +948,7 @@ export function createRide({
   const c0 = trackCenter(0);
   if (mode === 'duo') {
     players.push(makePlayer('dad', RIDERS.dad, KEYS.p1, [{ who: 'dad', create: createDad, seatZ: RIDERS.dad.seatZ }], c0 - 1.8));
-    players.push(makePlayer('emmy', RIDERS.emmy, KEYS.p2, [{ who: 'emmy', create: createEmmy, seatZ: RIDERS.emmy.seatZ }], c0 + 1.8));
+    players.push(makePlayer('emmy', DUO_EMMY, KEYS.p2, [{ who: 'emmy', create: createEmmy, seatZ: DUO_EMMY.seatZ }], c0 + 1.8));
   } else if (mode === 'together') {
     players.push(makePlayer('together', RIDERS.together, togetherKeys(front), front === 'dad' ? [
       { who: 'emmy', create: createEmmy, seatZ: 0.8, spread: 0.45 },                // Emmy in the back
@@ -950,7 +973,7 @@ export function createRide({
   window.addEventListener('pointerdown', onSkipClick);
 
   let lives = mode === 'duo' ? DUO_LIVES : 1;
-  const maxLives = lives;
+  const maxLives = hasHearts ? MAX_HEARTS : lives; // above 1: the screen shows a life counter
 
   // ---------- keyboard ----------
   const keys = new Set();
@@ -989,7 +1012,7 @@ export function createRide({
   const pace = Math.min(...players.map(p => p.cfg.topSpeed * p.mods.speed));
   function legTime(from) {
     let t = from === 0 ? 1.5 : 0; // getting up to speed
-    for (let d = from; d < from + CHECKPOINT_EVERY; d += 10) t += 10 / (cruiseSpeed(d) * pace);
+    for (let d = from; d < from + CHECKPOINT_EVERY; d += 10) t += 10 / (cruise(d) * pace);
     return Math.ceil(Math.max(t * 1.25, t + 3));
   }
   let nextCheckpoint = CHECKPOINT_EVERY;
@@ -1034,6 +1057,8 @@ export function createRide({
     pl.crashed = true;
     pl.crashTime = 0;
     pl.pit = pit;
+    pl.ramp = null;
+    pl.late = 0;
     lives = Math.max(0, lives - 1);
     if (lives === 0) finalDistance = Math.floor(-Math.min(...players.map(p => p.z)));
     shake = 0.5;
@@ -1070,11 +1095,11 @@ export function createRide({
     onEvent?.('bounce', { by: pl.id });
   }
 
-  // Duo: a crashed rider comes back next to the other one
+  // A crashed rider comes back: in Duo next to the other one, otherwise on the spot
   function respawn(pl) {
     const other = players.find(o => o !== pl && !o.crashed);
-    const anchor = other || pl;
-    pl.z = anchor.z + (other ? 1.0 : 0);
+    // fell into a crack with nobody to go back to? Then start again on the far side of it
+    pl.z = other ? other.z + 1.0 : pl.pit ? pl.pit.farZ - 2 : pl.z;
     const cx = trackCenter(pl.z);
     pl.x = other ? cx + (other.x > cx ? -1.8 : 1.8) : cx;
     pl.speed = other ? other.speed : 8;
@@ -1109,7 +1134,7 @@ export function createRide({
     }
     while (-nextSignM > frontZ - 170) { spawnSign(nextSignM); nextSignM += 50; }
     while (nextGiftZ > frontZ - 120) { spawnGifts(nextGiftZ); nextGiftZ -= rand(23, 28); }
-    while (mode === 'duo' && nextHeartD < d + 115) nextHeartD += spawnHeart(nextHeartD) ? rand(110, 180) : 6;
+    while (hasHearts && nextHeartD < d + 115) nextHeartD += spawnHeart(nextHeartD) ? rand(110, 180) / level.hearts : 6;
     // Scenery never moves: work out its place once, instead of every frame (saves a lot of time)
     for (let i = decor.length - 1; i >= 0 && !decor[i].userData.frozen; i--) {
       decor[i].userData.frozen = true;
@@ -1179,7 +1204,7 @@ export function createRide({
 
     // Speed: keeps going up the further you get. Faster / brake keys.
     const boost = held(k.fast), brake = held(k.brake);
-    const base = cruiseSpeed(d) * c.topSpeed * m.speed * slow;
+    const base = cruise(d) * c.topSpeed * m.speed * slow;
     const target = Math.max(5, base + (boost ? 6 : 0) - (brake ? 8 : 0) + bias);
     pl.speed += (target - pl.speed) * Math.min(1, dt * (brake || slow < 1 ? 2.5 : pl.speed < 4 ? 3 : 1.1));
     const onIce = slip < 1;
@@ -1200,7 +1225,7 @@ export function createRide({
     const gh = groundHeight(pl.x, pl.z);
     const ahead = groundHeight(pl.x + pl.vx * 0.05, pl.z - pl.speed * 0.05);
     const gvy = (ahead - gh) / 0.05;
-    if (!pl.airborne) {
+    if (!pl.airborne && !pl.ramp) {
       // Over a sharp hilltop the snow drops away faster than gravity: you fly a bit!
       if (pl.speed > 12 && (gvy - pl.groundVy) / Math.max(dt, 0.001) < -G * 1.1) {
         pl.airborne = true;
@@ -1211,9 +1236,19 @@ export function createRide({
       }
     }
     pl.groundVy = gvy;
+    slideUpRamp(pl, gh, dt);
 
     // Jump
     pl.hop = Math.max(0, (pl.hop || 0) - dt);
+    pl.late = Math.max(0, (pl.late || 0) - dt);
+    if (pl.jumpQueued > 0 && pl.ramp) { // on a ramp: saved for the take-off at the end
+      pl.boost = true;
+      pl.jumpQueued = 0;
+    } else if (pl.jumpQueued > 0 && pl.late > 0) { // pressed just after the end: still counts
+      pl.late = 0;
+      pl.jumpQueued = 0;
+      boostJump(pl);
+    }
     if (pl.jumpQueued > 0 && (!pl.airborne || pl.hop > 0)) {
       pl.hop = 0;
       pl.vy = THREE.MathUtils.clamp(gvy, 0, 3) + c.jump * m.jump;
@@ -1231,7 +1266,7 @@ export function createRide({
       if (pl.alt <= gh) {
         const hit = Math.min(1, -pl.vy / 12);
         onEvent?.('land', { by: pl.id, hard: hit });
-        pl.alt = gh; pl.vy = 0; pl.airborne = false; pl.squash = 0.25;
+        pl.alt = gh; pl.vy = 0; pl.airborne = false; pl.late = 0; pl.squash = 0.25;
         landed(pl, hit);
         if (pl.jumpQueued > 0) { // jump pressed just before landing: bounce right off again
           pl.vy = THREE.MathUtils.clamp(gvy, 0, 3) + c.jump * m.jump; pl.airborne = true; pl.alt += 0.01; pl.jumpQueued = 0;
@@ -1249,12 +1284,7 @@ export function createRide({
       const dz = o.z - pl.z;
       if (Math.abs(dz) > 4) continue;
       const dx = o.x - pl.x;
-      if (o.launch) { // ramp or snow kicker
-        if (!pl.airborne && Math.abs(dx) < o.hw && Math.abs(dz) < o.hd) {
-          pl.vy = o.launch(pl.speed); pl.airborne = true; pl.alt += 0.05;
-          onEvent?.('launch', { by: pl.id });
-          emitSpray(pl, 20, 1.5);
-        }
+      if (o.launch) { // ramp or snow kicker: see slideUpRamp
       } else if (o.patch) {
         // handled above
       } else if (pl.y < o.h && o !== pl.bouncedOn) {
@@ -1290,6 +1320,40 @@ export function createRide({
 
     if (!pl.airborne) slideSpray(pl, dt);
     topSpeed = Math.max(topSpeed, pl.speed);
+  }
+
+  // Ramps and snow piles: you slide up them and take off at the far end
+  function slideUpRamp(pl, gh, dt) {
+    const onIt = o => Math.abs(o.x - pl.x) < o.hw && pl.z <= o.z + o.hd;
+    if (!pl.ramp && !pl.airborne) {
+      pl.ramp = obstacles.find(o => o.launch && onIt(o) && pl.z > o.z - o.end) ?? null;
+      pl.boost = false;
+    }
+    const o = pl.ramp;
+    if (!o) return;
+    const length = o.hd + o.end, along = (o.z + o.hd - pl.z) / length; // 0 = the start, 1 = the take-off
+    if (along >= 1) {
+      pl.ramp = null;
+      pl.alt = gh + o.top;
+      pl.vy = o.launch(pl.speed);
+      pl.airborne = true;
+      onEvent?.('launch', { by: pl.id });
+      emitSpray(pl, 20, 1.5);
+      if (pl.boost || pl.jumpQueued > 0) { pl.jumpQueued = 0; boostJump(pl); }
+      else pl.late = LATE_JUMP;
+    } else if (!onIt(o)) { // steered off the side
+      pl.ramp = null;
+      pl.airborne = true;
+      pl.vy = 0;
+    } else {
+      pl.alt = gh + o.top * along;
+    }
+  }
+  function boostJump(pl) {
+    pl.vy += pl.cfg.jump * pl.mods.jump * RAMP_BOOST;
+    jumps++;
+    ring(pl.x, pl.alt + 0.2, pl.z, 0xffd23f, 0.6);
+    onEvent?.('jump', { by: pl.id });
   }
 
   function stepCrashed(pl, dt) {
@@ -1391,7 +1455,8 @@ export function createRide({
     pl.sledGroup.rotation.z += (lean - pl.sledGroup.rotation.z) * Math.min(1, dt * 8);
     const pitch = pl.airborne
       ? THREE.MathUtils.clamp(pl.vy * 0.03, -0.25, 0.25)
-      : Math.atan(pl.groundVy / Math.max(6, pl.speed)) * 0.8; // follow the hills
+      : Math.atan(pl.groundVy / Math.max(6, pl.speed)) * 0.8 // follow the hills
+        + (pl.ramp ? Math.atan(pl.ramp.top / (pl.ramp.hd + pl.ramp.end)) : 0); // nose up on a ramp
     pl.sledGroup.rotation.x += (pitch - pl.sledGroup.rotation.x) * Math.min(1, dt * 12);
     pl.squash = Math.max(0, pl.squash - dt);
     // animal sleds nod their heads as they go
@@ -1524,6 +1589,7 @@ export function createRide({
     updateShaking(dt);
     parts.update(dt);
 
+    for (const o of decor) if (o.userData.arch) fadeArch(o, bz - o.position.z);
     placeCamera(dt);
     weather.update(dt, camera, time);
     clouds.position.set(camera.position.x, camera.position.y - 60, camera.position.z);

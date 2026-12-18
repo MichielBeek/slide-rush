@@ -91,7 +91,7 @@ const MOVES = {
     };
     if (lasso > 0) {
       const at = [lerp(-0.5, 0.35 + Math.cos(spin) * 0.22, lasso), lerp(-0.66, small ? 0.9 : 0.85, lasso), lerp(0.72, 0.12 + Math.sin(spin) * 0.25, lasso)];
-      Object.assign(p, hand('R', at, [1, -0.2, 0.3]), { wristRx: Math.sin(spin + 1) * 0.6, wristRz: Math.cos(spin + 1) * 0.6 });
+      Object.assign(p, hand('R', at, [1, lerp(-0.3, -0.2, lasso), 0.3 * lasso]), { wristRx: Math.sin(spin + 1) * 0.6, wristRz: Math.cos(spin + 1) * 0.6 });
     }
     return p;
   }],
